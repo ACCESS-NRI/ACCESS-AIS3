@@ -1,0 +1,37 @@
+#!/bin/bash
+#PBS -N watch_footer
+#PBS -P au88
+#PBS -q normal
+#PBS -l ncpus=1
+#PBS -l mem=2GB
+#PBS -l walltime=16:00:00
+#PBS -l storage=gdata/au88
+#PBS -l wd
+# Stopgap for projection drivers started before the 2026-11-28 _solve_watched fix (worklog 6.35): a sub-solve
+# rerun or retry relaunches into the same run directory (pyissm wipes it), and the PBS usage footer of the
+# previous job of that name (auto-qdel'd or killed, still staging out) can land there after the launch. The old
+# driver takes that footer as the new job having failed, and its retry then wipes the directory under the live
+# job (a duplicate writing into a deleted directory). This moves such a footer aside (renamed, not deleted)
+# whenever a different job of that name is queued or running. Ends when the driver leaves PBS.
+#
+# usage: qsub -v DRV=<driver job id>,PREFIX=<run-dir name prefix> watch_stale_footer.pbs
+#   e.g. DRV=185437430, PREFIX=AIS3_proj_ssa_ssp585_cesm2_ref_ref_collapse_coupledN_p3_hm4000_2183-2200_sub
+E=/g/data/au88/jh7060/ACCESS-AIS3/execution_SSA
+: "${DRV:?set DRV}" "${PREFIX:?set PREFIX}"
+echo "$(date '+%m-%d %H:%M:%S') watching $E/${PREFIX}* while driver $DRV runs"
+while qstat "$DRV" >/dev/null 2>&1; do
+  for d in "$E/${PREFIX}"*.0; do
+    [ -d "$d" ] || continue
+    n=$(basename "$d"); f="$d/$n.outlog"
+    [ -f "$f" ] || continue
+    grep -q 'Exit Status:' "$f" || continue
+    j=$(grep -oE 'Job Id:[[:space:]]+[0-9]+' "$f" | tail -n1 | grep -oE '[0-9]+$')
+    live=$(qselect -u "$USER" -s QR -N "$n.queue" 2>/dev/null | grep -oE '^[0-9]+' | grep -vx "$j")
+    if [ -n "$live" ]; then
+      mv -n "$f" "$f.stale_$j" && echo "$(date '+%m-%d %H:%M:%S') moved footer of $j in $n (live: $live)"
+      [ -f "$d/$n.errlog" ] && mv -n "$d/$n.errlog" "$d/$n.errlog.stale_$j"
+    fi
+  done
+  sleep 10
+done
+echo "$(date '+%m-%d %H:%M:%S') driver $DRV gone -- done"
