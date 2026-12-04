@@ -4187,3 +4187,10 @@ Scope (user): ctrl and ssp585 CESM2-WACCM, 2019-2050, starting from the pin-free
   2 chunks left. New chunks vary normally. Paper: SEM1 bullet (effect < 1 mm; refit lowers melt 967 -> 937 Gt/yr in
   2019, 4083 -> 4033 in 2100), drift paragraph (also fixes "losing more", which was more gain), conclusions,
   tables, provisional note (hm8000 only). Commit of this session's work staged; signing needs the user's key.
+- Progress 2026-12-04 17:00: chunks 2019-2025 and 2025-2030 done in both runs, 2030-2035 running.
+  - Inner solves: 6 yr in 11.8 / 12.1 h (3.4k / 3.5k SU), 5 yr in 9.0 / 9.2 h (2.6k / 2.7k SU) for ctrl / ssp585,
+    i.e. ~108 min and ~525 SU per model year; drivers add ~70 SU per model year. Projected total ~38k SU; at ~10 h
+    per chunk both runs reach 2050 around 2026-12-06.
+  - VAF change: ctrl -2.31 mm SLE (2019-2025), -2.12 (2025-2030); ssp585 -3.78, -2.90. The control gains mass at
+    ~0.4 mm SLE/yr (drift inherited from the historical state, cf. Ross thickening in 6.43); ssp585 minus ctrl is
+    -2.3 mm by 2030 (SMB gain outweighs extra melt so far). Grounded area and grounding-line flux steady.

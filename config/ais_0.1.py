@@ -3112,6 +3112,15 @@ if 'historical_dhdt_tuning' in steps:
 #   AIS3_PROJ_HIST_TAG  which HO historical run to start from (default _relaxfix, i.e.
 #                       AIS3_historical_1995_2019_relaxfix.nc, which must reach 2019)
 #   AIS3_PROJ_COLLAPSE  not available on HO yet (SSA step only)
+#   AIS3_PROJ_FRICTION=coupledN_p3  as in the SSA step (the v2 main set): from the initial state only,
+#                       coupling 3 -> 2 (N from flotation) and Budd p=1 -> p=3 with C rescaled once so the
+#                       basal drag is unchanged at the 2019 basal speed (base layer, copied up each column);
+#                       checkpoints carry it on. Name gets _coupledN_p3. Needs a Budd (friction.default)
+#                       start, e.g. AIS3_PROJ_HIST_TAG=_budd_nopins_hm4000 (worklog 6.44).
+#   AIS3_PROJ_SMOKE_MIN  inner time limit of a smoke solve in minutes (default 60);
+#   AIS3_PROJ_VERBOSE_CONV=1  log every nonlinear iteration (diagnostics).
+#   AIS3_PROJ_CHUNK_YEARS  chunk length (default 10: 2019-2030, then every 10 yr). 5 gives 2019-2025, then
+#                       every 5 yr; use it for the pin-free start, whose solves take ~2.1 h per model year.
 #
 # Forcing: TF0/SMB0 from the HO historical run, anomalies relative to 1995-2014 built on the base
 # layer with the SSA step's interpolation and copied up every column (the HO base layer is the
@@ -3166,6 +3175,13 @@ if 'projection_ssp' in steps:
         # The SSA step's levelset version (sub-solves split at mask changes) is not ported to the
         # prism mesh yet; the extra-melt version tried first was unstable (worklog 6.12).
         raise NotImplementedError('AIS3_PROJ_COLLAPSE: SSA track only for now (ais_0.1_SSA.py)')
+    friction_mode = os.environ.get('AIS3_PROJ_FRICTION', '')
+    assert friction_mode in ('', 'coupledN_p3'), f'AIS3_PROJ_FRICTION={friction_mode!r} (HO: coupledN_p3 only)'
+    if friction_mode:
+        exp += f'_{friction_mode}'
+    CHUNK_YEARS = float(os.environ.get('AIS3_PROJ_CHUNK_YEARS', CHUNK_YEARS))
+    if 'budd_nopins' in hist_tag:
+        HO_MIN_PER_YEAR = 130.0  # pin-free historical: 6 yr in 12.3-12.8 h (worklog 6.43)
     print(f"-- Experiment ho_{exp}: scenario={scenario} gcm={gcm or '-'} forcing={forcing_mode} "
           f"melt={melt_choice} end={end_year:.0f} start file tag={hist_tag!r} smoke={smoke}")
 
@@ -3246,8 +3262,10 @@ if 'projection_ssp' in steps:
     current_time, resume_file = (ckpts[-1] if (ckpts and not smoke) else (START_YEAR, init_path))
     if current_time >= end_year:
         raise SystemExit(f"ho_{exp} already complete (checkpoint at {current_time:.0f})")
-    edges = [START_YEAR] + [float(e) for e in np.arange(2030.0, end_year, CHUNK_YEARS)] + [end_year]
-    t1 = next(e for e in edges if e > current_time)  # 2019->2030->2040->...->end
+    # first edge: the first multiple of CHUNK_YEARS after START_YEAR + CHUNK_YEARS/2 (10 -> 2030, 5 -> 2025)
+    first_edge = CHUNK_YEARS * np.floor((START_YEAR + CHUNK_YEARS / 2) / CHUNK_YEARS) + CHUNK_YEARS
+    edges = [START_YEAR] + [float(e) for e in np.arange(first_edge, end_year, CHUNK_YEARS)] + [end_year]
+    t1 = next(e for e in edges if e > current_time)  # 2019->2030->2040->...->end (10-yr chunks)
     if smoke:
         t1 = current_time + 0.2
     print(f"-- Chunk {current_time:.1f} -> {t1:.1f} from {resume_file}")
@@ -3260,6 +3278,39 @@ if 'projection_ssp' in steps:
         f'checkpoint final_time {md.timestepping.final_time} != {current_time}'
     xb = np.asarray(md.mesh.x, dtype=float).ravel()[:nvb]
     yb = np.asarray(md.mesh.y, dtype=float).ravel()[:nvb]
+
+    if friction_mode == 'coupledN_p3':
+        assert type(md.friction).__name__ == 'default', f'coupledN_p3 needs Budd friction, got {type(md.friction).__name__}'
+        if resume_file == init_path:
+            # as ais_0.1_SSA.py: drag C^2 N u (p=q=1, prescribed N) -> C^2 N^(1/3) u^(1/3) (p=3, q=1, N from
+            # flotation), equal at the 2019 basal speed u0. Computed on the base layer (where friction acts)
+            # and copied up each column.
+            assert int(md.friction.coupling) == 3, md.friction.coupling
+            assert np.all(np.asarray(md.friction.p) == 1) and np.all(np.asarray(md.friction.q) == 1)
+            g_, ri_, rw_ = float(md.constants.g), float(md.materials.rho_ice), float(md.materials.rho_water)
+            lim_ = float(md.friction.effective_pressure_limit)
+            H_ = np.asarray(md.geometry.thickness, dtype=float).ravel()[:nvb]
+            base_ = np.asarray(md.geometry.base, dtype=float).ravel()[:nvb]
+            floor_ = lim_ * ri_ * g_ * H_
+            N_old = np.maximum(np.maximum(np.asarray(md.friction.effective_pressure, dtype=float).ravel()[:nvb], 0.0), floor_)
+            N_new = np.maximum(ri_ * g_ * H_ - rw_ * g_ * np.maximum(-base_, 0.0), floor_)
+            u0_ = np.maximum(np.asarray(md.initialization.vel, dtype=float).ravel()[:nvb], 1.0) / float(md.constants.yts)
+            ratio = np.sqrt(N_old * u0_ ** (2.0 / 3.0) / np.maximum(N_new, 1e-6) ** (1.0 / 3.0))
+            C_old = np.asarray(md.friction.coefficient, dtype=float).ravel()
+            assert np.allclose(C_old.reshape(nl, nvb), C_old[:nvb][None, :]), 'friction C not constant up the column'
+            md.friction.coefficient = np.tile(C_old[:nvb] * ratio, nl)
+            md.friction.p = 3.0 * np.ones_like(np.asarray(md.friction.p, dtype=float))
+            md.friction.q = np.ones_like(np.asarray(md.friction.q, dtype=float))
+            md.friction.coupling = 2
+            gr_ = (np.asarray(md.mask.ocean_levelset).ravel()[:nvb] > 0) & (np.asarray(md.mask.ice_levelset).ravel()[:nvb] < 0)
+            q_ = N_new[gr_] / N_old[gr_]
+            print(f"   friction coupledN_p3: coupling 3 -> 2, p 1 -> 3, C rescaled once; grounded N_new/N_old median "
+                  f"{np.median(q_):.3f} (p5 {np.percentile(q_, 5):.3f}, p95 {np.percentile(q_, 95):.3f}); "
+                  f"C factor median {np.median(ratio[gr_]):.3f}")
+        else:
+            assert int(md.friction.coupling) == 2, f'{resume_file}: coupledN_p3 checkpoint has coupling {md.friction.coupling}'
+            assert np.all(np.asarray(md.friction.p) == 3.0), 'friction.p'
+            print("   friction coupledN_p3: carried over from the checkpoint (coupling 2, p=3, rescaled C)")
 
     if melt_choice != 'ref':
         with open(f'{model_dir}/deltaT_refit_state.json') as f:
@@ -3370,6 +3421,8 @@ if 'projection_ssp' in steps:
     # -- Solver setup, same physics as historical_dhdt_tuning -----------------------------------
     md.inversion.iscontrol = 0
     md.verbose.solution = 1
+    # AIS3_PROJ_VERBOSE_CONV=1: print every nonlinear iteration's residual and velocity change (diagnostics)
+    md.verbose.convergence = int(os.environ.get('AIS3_PROJ_VERBOSE_CONV', '0') == '1')
     md.transient = pyissm.model.classes.transient.deactivate_all(md.transient)
     md.transient.isstressbalance = 1
     md.transient.ismasstransport = 1
@@ -3399,7 +3452,7 @@ if 'projection_ssp' in steps:
     md.cluster.np = 96
     md.cluster.memory = 1450 * 2
     # 1.7x the historical run's rate, capped under the 24 h limit for 96-cpu hugemem jobs.
-    md.cluster.time = 60 if smoke else int(min(23.5 * 60, np.ceil(1.7 * (t1 - current_time) * HO_MIN_PER_YEAR)))
+    md.cluster.time = int(os.environ.get('AIS3_PROJ_SMOKE_MIN', '60')) if smoke else int(min(23.5 * 60, np.ceil(1.7 * (t1 - current_time) * HO_MIN_PER_YEAR)))
     wall_min = 45 * 60
     try:
         qs = subprocess.run(['qstat', '-f', os.environ['PBS_JOBID']], capture_output=True, text=True).stdout
@@ -3434,7 +3487,17 @@ if 'projection_ssp' in steps:
         for f in glob.glob(f'{rdir0}/core.*'):
             os.makedirs(f'{rdir0}_attempts', exist_ok=True)
             os.rename(f, f'{rdir0}_attempts/{os.path.basename(f)}.prev{stamp}')
-        md = pyissm.model.execute.solve(md, 'Transient', batch=True, load_only=False, runtime_name=False)
+        # pyissm marshals basalforcings.tf (a list of per-depth time series) through a shallow copy and
+        # multiplies each array's time row by yts IN PLACE, so a retry with the same md scaled the times
+        # again and ISSM held the first column: ocean forcing frozen at the solve's start year (found in
+        # the SSA chains 2026-11-30, same fix as ais_0.1_SSA.py). Keep a copy and restore it.
+        _tf = getattr(md.basalforcings, 'tf', None)
+        tf_keep = [np.array(a, dtype=float, copy=True) for a in _tf] if isinstance(_tf, list) else None
+        try:
+            md = pyissm.model.execute.solve(md, 'Transient', batch=True, load_only=False, runtime_name=False)
+        finally:
+            if tf_keep is not None:
+                md.basalforcings.tf = tf_keep
         rdir = f'{md.cluster.executionpath}/{md.private.runtimename}'
         lock = f'{rdir}/{md.miscellaneous.name}.lock'
         outlog = f'{rdir}/{md.miscellaneous.name}.outlog'  # PBS appends its usage footer when the job ends
@@ -3482,7 +3545,8 @@ if 'projection_ssp' in steps:
         if not smoke and n_resub < 1 and not os.path.exists(stop_path):
             env = ','.join([f'{k}={os.environ[k]}' for k in
                             ('AIS3_STEPS', 'AIS3_PROJ_SCENARIO', 'AIS3_PROJ_GCM', 'AIS3_PROJ_FORCING',
-                             'AIS3_PROJ_MELT', 'AIS3_PROJ_END', 'AIS3_PROJ_HIST_TAG') if os.environ.get(k)]
+                             'AIS3_PROJ_MELT', 'AIS3_PROJ_END', 'AIS3_PROJ_HIST_TAG', 'AIS3_PROJ_FRICTION',
+                             'AIS3_PROJ_CHUNK_YEARS') if os.environ.get(k)]
                            + [f'AIS3_PROJ_RESUB={n_resub + 1}'])
             log = (f'{site.CONFIG}/logs/'
                    f'proj_ho_{exp}_{current_time:.0f}-resub{n_resub + 1}_{int(_time.time())}')
@@ -3540,7 +3604,8 @@ if 'projection_ssp' in steps:
         if t1 < end_year and not os.path.exists(stop_path):
             env = ','.join(f'{k}={os.environ[k]}' for k in
                            ('AIS3_STEPS', 'AIS3_PROJ_SCENARIO', 'AIS3_PROJ_GCM', 'AIS3_PROJ_FORCING',
-                            'AIS3_PROJ_MELT', 'AIS3_PROJ_END', 'AIS3_PROJ_HIST_TAG') if os.environ.get(k))
+                            'AIS3_PROJ_MELT', 'AIS3_PROJ_END', 'AIS3_PROJ_HIST_TAG', 'AIS3_PROJ_FRICTION',
+                             'AIS3_PROJ_CHUNK_YEARS') if os.environ.get(k))
             log = f'{site.CONFIG}/logs/proj_ho_{exp}_{t1:.0f}-next'
             out = subprocess.run(['qsub', *site.qsub_args(), '-v', env, '-N', f'ho_{exp}'[:15],
                                   '-o', log + '.out', '-e', log + '.err', f'{site.CONFIG}/launch_projection_ho.pbs'],

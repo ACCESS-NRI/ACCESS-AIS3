@@ -1,17 +1,20 @@
 #!/bin/bash
-# One 10-yr chunk of an HO projection experiment; the chunk qsubs its successor itself.
+# One chunk (10 yr, or AIS3_PROJ_CHUNK_YEARS) of an HO projection experiment; the chunk qsubs its successor itself.
 #   qsub -v AIS3_STEPS=projection_ssp,AIS3_PROJ_SCENARIO=ctrl -o logs/proj_ho_ctrl_2019.out -e logs/proj_ho_ctrl_2019.err launch_projection_ho.pbs
 #   qsub -v AIS3_STEPS=projection_ssp,AIS3_PROJ_SCENARIO=ssp585,AIS3_PROJ_GCM=CESM2-WACCM[,AIS3_PROJ_MELT=high] ... launch_projection_ho.pbs
 # Needs models/AIS3_historical_1995_2019_relaxfix.nc complete to 2019 (AIS3_PROJ_HIST_TAG to change).
 # Stop a chain after its current chunk: touch models/AIS3_proj_ho<hist_tag>_<exp>.STOP (e.g. AIS3_proj_ho_relaxfix_ctrl.STOP)
 # Driver only (loads the model, builds forcing, waits on the 96-cpu hugemem solve, saves): annual
 # output keeps it well under 720 GB, so it takes a partial hugemem node instead of all 48 cpus.
+# Chunk drivers used ~226 GB (2026-11), so 12 cpus / 368 GB (a quarter node). Building the projection
+# initial state from a historical checkpoint needs ~380 GB: submit that first job (or a smoke test) with
+# -l ncpus=24,mem=720GB.
 #PBS -N proj_ho
 #PBS -P au88
 #PBS -q hugemem
 #PBS -l walltime=45:00:00
-#PBS -l ncpus=24
-#PBS -l mem=720GB
+#PBS -l ncpus=12
+#PBS -l mem=368GB
 #PBS -l storage=gdata/au88+gdata/vk83+gdata/av17
 #PBS -l wd
 unset PYTHONPATH PYTHONSTARTUP PYTHONHOME
