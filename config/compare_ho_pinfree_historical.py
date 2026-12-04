@@ -4,7 +4,7 @@ Same fixed-coverage grounded mask (grounded and CPOM finite in every year 1996-2
 IMBIE2 basins as compare_ssa_historical_friction.py / plot_historical_relaxfix_comparison.py, so the numbers
 sit next to the SSA tables (6.13, 6.33). HO thickness is the base layer of each run's per-chunk history
 files (every integer year; 1995 from chunk 1's initial_thickness). Also reports thickness-change extremes.
-Read-only; writes models/ho_pinfree_historical_scores.json (refuses to overwrite).
+Read-only; writes models/ho_pinfree_historical_scores{AIS3_SCORE_TAG}.json (refuses to overwrite).
 """
 import os
 os.environ['ISSM_DIR'] = '/g/data/vk83/apps/spack/1.1/release/linux-x86_64/issm-git.2026.05.18_2026.05.18-kgta35igm37z4qnqnul7rcmgx2inftqd'
@@ -18,10 +18,16 @@ import pyissm
 from scipy.interpolate import NearestNDInterpolator
 
 M = 'models'
-OUT = f'{M}/ho_pinfree_historical_scores.json'
+# AIS3_SCORE_TAG=_hm4000 adds the pin-free run with the refined friction and gamma_0 = 4000 (worklog 6.42)
+# and writes models/ho_pinfree_historical_scores_hm4000.json instead.
+SCORE_TAG = os.environ.get('AIS3_SCORE_TAG', '')
+assert SCORE_TAG in ('', '_hm4000'), SCORE_TAG
+OUT = f'{M}/ho_pinfree_historical_scores{SCORE_TAG}.json'
 MIPKIT = '/g/data/au88/ismip6/2300/forcings/ISMIP7/AIS/obs/mipkit/AntarcticaObsISMIP7-v1.2.nc'
 BASIN_FILE = '/g/data/au88/ismip6/2300/forcings/ISMIP7/AIS/parameterisations/ocean/imbie2/basin_numbers_ismip8km_v2.nc'
 TAGS = {'HO pinned (relaxfix)': 'relaxfix', 'HO pin-free (budd_nopins)': 'budd_nopins'}
+if SCORE_TAG == '_hm4000':
+    TAGS['HO pin-free C7 hm4000'] = 'budd_nopins_hm4000'
 YEARS = np.arange(1996, 2020)
 PERIODS = {'1996-2001': (1996, 2001), '2002-2013': (2002, 2013), '2014-2019': (2014, 2019)}
 if os.path.exists(OUT):

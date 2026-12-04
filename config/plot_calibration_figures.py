@@ -1,9 +1,9 @@
-"""Figures for worklog 6.29-6.35: melt calibration, SSA friction laws, pin-free HO historical.
+"""Figures for worklog 6.29-6.43: melt calibration, SSA friction laws, pin-free HO historical.
 
 Reads the saved score files (no model runs):
   models/melt_history_match.json, models/melt_rescore_real_targets.json        -> docs/figures/melt_calibration_hm.png
   models/ssa_historical_friction_scores.json                                   -> docs/figures/ssa_historical_friction.png
-  models/ho_pinfree_historical_scores.json + the HO history files               -> docs/figures/ho_pinfree_historical.png
+  models/ho_pinfree_historical_scores_hm4000.json + the HO history files        -> docs/figures/ho_pinfree_historical.png
 Palette: categorical slots 1-4 of the dataviz reference (validated light: CVD worst adjacent dE 9.1; slots 3-4
 below 3:1 contrast, so every series is also direct-labelled). Observations are drawn in ink, not a series hue.
 """
@@ -119,8 +119,8 @@ plt.close(fig)
 print('saved ssa_historical_friction.png')
 
 # ---------------------------------------------------------------- 3. pin-free HO
-ho = json.load(open(f'{M}/ho_pinfree_historical_scores.json'))
-P, F = 'HO pinned (relaxfix)', 'HO pin-free (budd_nopins)'
+ho = json.load(open(f'{M}/ho_pinfree_historical_scores_hm4000.json'))
+P, F, R = 'HO pinned (relaxfix)', 'HO pin-free (budd_nopins)', 'HO pin-free C7 hm4000'
 fig = plt.figure(figsize=(14, 7.6))
 gs = fig.add_gridspec(2, 4, height_ratios=[1, 1.05], hspace=0.45)
 for n, (reg, title) in enumerate((('domain', 'Whole domain'), ('9', 'Amundsen'), ('14', 'Filchner-Ronne'), ('7', 'Ross'))):
@@ -128,10 +128,12 @@ for n, (reg, title) in enumerate((('domain', 'Whole domain'), ('9', 'Amundsen'),
     xo = np.arange(3)
     ax.plot(xo, [ho['CPOM'][reg]['periods'][p] for p in periods], 'D-', color=INK, ms=7, lw=1.5, label='CPOM', zorder=6)
     ax.plot(xo - 0.05, [ho[P][reg]['periods'][p] for p in periods], 'o-', color=S2, ms=6, lw=1.5, label='pinned')
-    ax.plot(xo + 0.05, [ho[F][reg]['periods'][p] for p in periods], 'o-', color=S1, ms=6, lw=1.5, label='pin-free')
+    ax.plot(xo, [ho[F][reg]['periods'][p] for p in periods], 'o-', color=S1, ms=6, lw=1.5, label='pin-free')
+    ax.plot(xo + 0.05, [ho[R][reg]['periods'][p] for p in periods], 'o-', color=S3, ms=6, lw=1.5, label='pin-free, refined C, γ₀ 4000')
     ax.axhline(0, color=INK2, lw=0.8)
     ax.set_xticks(xo); ax.set_xticklabels(['96-01', '02-13', '14-19'])
-    ax.set_title(f"{title}\nyearly RMSE {ho[P][reg]['rmse_yearly']:.4f} -> {ho[F][reg]['rmse_yearly']:.4f} m/yr", fontsize=9.5)
+    ax.set_title(f"{title}\nRMSE {ho[P][reg]['rmse_yearly']:.4f} / {ho[F][reg]['rmse_yearly']:.4f} / "
+                 f"{ho[R][reg]['rmse_yearly']:.4f}", fontsize=9.5)
     if n == 0:
         ax.set_ylabel('grounded mass change (Gt/yr)')
         ax.legend(loc='lower left', fontsize=8)
@@ -157,16 +159,25 @@ sites = (((-2328, 1051), 'Peninsula (-2328, 1051) km'), ((-1179, -1049), '(-1179
 for n, ((X, Y), title) in enumerate(sites):
     ax = fig.add_subplot(gs[1, n])
     k = int(np.argmin((x - X) ** 2 + (y - Y) ** 2))
-    for tag, c, lab in (('relaxfix', S2, 'pinned'), ('budd_nopins', S1, 'pin-free')):
+    ends = []
+    for tag, c, lab in (('relaxfix', S2, 'pinned'), ('budd_nopins', S1, 'pin-free'), ('budd_nopins_hm4000', S3, 'refined C')):
         t, h = series(tag, k)
         ax.plot(t, h, color=c, label=lab)
-        ax.text(t[-1], h[-1], f' {lab}', fontsize=8, color=INK2, va='center')
-    ax.set_title(title, fontsize=9.5); ax.set_xlim(1995, 2023.5)
+        ends.append([h[-1], t[-1], lab])
+    lo, hi = ax.get_ylim(); gap = 0.07 * (hi - lo)
+    ends.sort()
+    groups = [[ends[0]]]
+    for e in ends[1:]:  # lines ending within `gap` of each other share one end label
+        (groups[-1].append(e) if e[0] - groups[-1][-1][0] < gap else groups.append([e]))
+    for g in groups:
+        ax.text(g[0][1], np.mean([e[0] for e in g]), ' ' + ' /\n '.join(e[2] for e in g), fontsize=8, color=INK2, va='center')
+    ax.set_title(title, fontsize=9.5); ax.set_xlim(1995, 2026)
     if n == 0:
         ax.set_ylabel('ice thickness (m)')
         ax.legend(loc='upper left', fontsize=8)
-fig.suptitle('HO historical 1995-2019: pinned (Schoof + pins) vs pin-free (SSA Budd friction) vs CPOM; '
-             'bottom: thickness at the former spike sites', x=0.01, ha='left', fontsize=11.5, fontweight='bold')
+fig.suptitle('HO historical 1995-2019: pinned (Schoof + pins) / pin-free (SSA Budd friction) / pin-free with refined C '
+             'and γ₀ = 4000, vs CPOM\n'
+             'top: titles give yearly RMSE (m/yr) in that order; bottom: thickness at the former spike sites', x=0.01, ha='left', fontsize=11.5, fontweight='bold')
 fig.savefig(f'{FIG}/ho_pinfree_historical.png', dpi=150, bbox_inches='tight')
 plt.close(fig)
 print('saved ho_pinfree_historical.png')
