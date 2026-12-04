@@ -48,14 +48,18 @@ def absolute(exp):
     return None if s is None else (s[0], -(s[1] - s[1][0]) * T.K)
 
 
-def panel(ax, lines, title, ylabel=True, legend_loc='upper left'):
-    """lines: list of (label, series or None, style dict). Draws, direct-labels line ends, adds the legend."""
+def panel(ax, lines, title, ylabel=True, legend_loc='upper left', label_ends=True):
+    """lines: list of (label, series or None, style dict). Draws, direct-labels line ends, adds the legend. A run that
+    ends before 2295 (still in progress) gets an end dot and its label on a background box, which may sit over
+    other lines. label_ends=False: legend only (for lines too close together to label)."""
     ends = []
     for label, s, st in lines:
         if s is None:
             continue
         t, y = s
         ax.plot(t, y, label=label, solid_capstyle='round', **{'lw': 2.0, **st})
+        if t[-1] < 2295:
+            ax.plot(t[-1], y[-1], 'o', ms=4.5, color=st.get('color', INK), zorder=4)
         ends.append([y[-1], t[-1], label, st.get('color', INK)])
     ax.axhline(0, color=MUTED, lw=0.8, zorder=0)
     ax.set_xlim(2019, 2300)
@@ -67,7 +71,7 @@ def panel(ax, lines, title, ylabel=True, legend_loc='upper left'):
     for s in ax.spines.values():
         s.set_visible(False)
     # direct labels at line ends, nudged apart vertically (text in ink, a short colour tick for identity)
-    if ends:
+    if ends and label_ends:
         lo, hi = ax.get_ylim()
         gap = 0.055 * (hi - lo)
         ends.sort()
@@ -75,7 +79,8 @@ def panel(ax, lines, title, ylabel=True, legend_loc='upper left'):
         for i in range(1, len(ys)):
             ys[i] = max(ys[i], ys[i - 1] + gap)
         for (y0, t0, label, col), yl in zip(ends, ys):
-            ax.annotate(label, xy=(t0, y0), xytext=(t0 + 4, yl), fontsize=7.5, color=INK, va='center',
+            box = dict(boxstyle='square,pad=0.12', fc=SURF, ec='none', alpha=0.9) if t0 < 2295 else None
+            ax.annotate(label, xy=(t0, y0), xytext=(t0 + 4, yl), bbox=box, zorder=5, fontsize=7.5, color=INK, va='center',
                         annotation_clip=False,
                         arrowprops=dict(arrowstyle='-', color=col, lw=1.2, shrinkA=0, shrinkB=2))
     ax.legend(loc=legend_loc, fontsize=7.5, frameon=False, labelcolor=INK, handlelength=2.4)
@@ -114,7 +119,8 @@ panel(axs[0, 1], [
     ('October', rel('ssp585_cesm2_ref_ref', 'ctrl'), OCT),
     ('October + collapse', rel('ssp585_cesm2_ref_ref_collapse', 'ctrl'), dict(color=INK2, ls=(0, (1, 1.5)), lw=1.6)),
     ('v2', rel('ssp585_cesm2_ref_ref' + V2, 'ctrl' + V2), dict(color=C['blue'])),
-    ('v2 + collapse', rel('ssp585_cesm2_ref_ref_collapse' + V2, 'ctrl' + V2), dict(color=C['violet'])),
+    ('v2 + collapse (ends 2199)', rel('ssp585_cesm2_ref_ref_collapse' + V2, 'ctrl' + V2),
+     dict(color=C['violet'])),
 ], 'b  ssp585 CESM2-WACCM: ISMIP7 ice-shelf collapse', ylabel=False)
 panel(axs[1, 0], [
     ('October', rel('ssp585_mri_ref_ref', 'ctrl'), OCT),
@@ -131,7 +137,7 @@ panel(axs[1, 1], [
     ('v2, gamma_0 8000', absolute('ctrl_coupledN_p3_hm8000'), dict(color=C['aqua'])),
     ('v2 + SEM1', absolute('ctrl_coupledN_p3_hm4000sem1'), dict(color=C['yellow'])),
     ('v2 drift-corrected', absolute('ctrl_coupledN_p3_driftcorr_hm4000'), dict(color=INK, ls=(0, (1, 1.5)), lw=1.6)),
-], 'd  Control runs: drift since 2019 (mm SLE)', ylabel=False, legend_loc='lower left')
+], 'd  Control runs: drift since 2019 (mm SLE)', ylabel=False, legend_loc='lower left', label_ends=False)
 fig.suptitle(f'ACCESS-AIS3 SSA projections, v2 set (gamma_0 4000 melt + coupledN_p3 sliding) vs October   '
              f'[runs in progress, {TODAY}]', x=0.06, ha='left', fontsize=12.5, color=INK)
 fig.text(0.06, 0.935, 'Ice volume above flotation as sea-level equivalent; + = rise. Lines end where a run (or its '

@@ -1,0 +1,22 @@
+#!/bin/bash
+#PBS -N anim_ssa
+#PBS -P au88
+#PBS -q normal
+#PBS -l walltime=03:00:00
+#PBS -l ncpus=48
+#PBS -l mem=190GB
+#PBS -l storage=gdata/au88+scratch/au88
+#PBS -l wd
+#PBS -o logs/animate_ssa_projection.out
+#PBS -e logs/animate_ssa_projection.err
+# Animated map of one SSA projection run -> docs/figures/anim_ssa_<exp>.mp4
+#   qsub launch_animate_ssa_projection.pbs                                   (default: ssp585 CESM2 + collapse)
+#   qsub -v ANIM_ARGS="--exp ssp585_cesm2_ref_ref" launch_animate_ssa_projection.pbs
+#   qsub -q express -l walltime=00:45:00 -v ANIM_ARGS=--test launch_animate_ssa_projection.pbs   (stills only)
+#   qsub -v ANIM_ARGS="--set scenarios" launch_animate_ssa_projection.pbs    (also: --set attribution)
+unset PYTHONPATH PYTHONSTARTUP PYTHONHOME
+cd "${AIS3_ROOT:-$PBS_O_WORKDIR}"; [ -f site.env ] || cd config
+[ -f site.env ] || { echo "config/site.env not found: qsub from <repo>/config" >&2; exit 1; }
+set -a; . ./site.env; set +a
+module load ffmpeg/4.3.1
+"$AIS3_PYTHON" -u animate_ssa_projection.py $ANIM_ARGS

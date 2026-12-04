@@ -492,16 +492,18 @@ if 'melt_gamma_tuning_ssa' in steps:
     if SSA_CALIB:
         import json
         _mem = None
-        for _f in sorted(glob.glob(f'{model_dir}/melt_calibration_hm*.json')):  # hm.json, hm_sem1.json
+        # SSA calibrations only: melt_calibration_hm_ho.json (HO track, 2026-11-23) defines the same member names,
+        # and a glob over melt_calibration_hm*.json stopped the hm1000 melt step (2026-11-26)
+        for _f in (f'{model_dir}/melt_calibration_hm.json', f'{model_dir}/melt_calibration_hm_sem1.json'):
             _members = json.load(open(_f))['members']
             if SSA_CALIB.lstrip('_') in _members:
                 assert _mem is None, f'{SSA_CALIB} defined in more than one melt_calibration_hm*.json'
                 _mem = _members[SSA_CALIB.lstrip('_')]
-        assert _mem is not None, f'no member {SSA_CALIB.lstrip("_")} in models/melt_calibration_hm*.json'
+        assert _mem is not None, f'no member {SSA_CALIB.lstrip("_")} in models/melt_calibration_hm.json or _hm_sem1.json'
         MELT_GAMMA0 = float(_mem['gamma_0'])
         MELT_DELTA_T = np.asarray(_mem['delta_t'], dtype=float)
         print(f"-- AIS3_SSA_CALIB={SSA_CALIB}: gamma_0={MELT_GAMMA0}, deltaT "
-              f"[{MELT_DELTA_T.min():.3f}, {MELT_DELTA_T.max():.3f}] (models/melt_calibration_hm*.json)")
+              f"[{MELT_DELTA_T.min():.3f}, {MELT_DELTA_T.max():.3f}] (models/melt_calibration_hm.json / _hm_sem1.json)")
 
     out_path = f"{model_dir}/AIS3_melt_final_ssa{SSA_CALIB}{os.environ.get('AIS3_MELT_TAG', '')}.nc"
     if save and os.path.exists(out_path):
@@ -758,6 +760,38 @@ if 'historical_dhdt_tuning_ssa' in steps:
 #                       H(2019.1)) / 0.9 yr from its 2019-2050 history, on every vertex holding ice at 2019.1,
 #                       to the SMB (before the feedback, if any). The ctrl must be this run's configuration
 #                       (same friction and calibration tags). Name gets _driftcorr.
+#   AIS3_PROJ_TIME_STEP  time step in years (default 0.1), for the chunks launched with it (passed down the
+#                       chain; the name is unchanged, history files record the step used). Added 2026-11-26 for
+#                       the v2 collapse run, which blew up at 2180 on dt 0.1: Denman sped up to 7 km/yr after the
+#                       collapse masks had removed the shelf around it (2053-2160) and its grounding line reached the trough (element CFL ~4) and its thickness ran away within one year; rerun from
+#                       2175 on 0.05 (worklog 6.35). Inner walltime and output frequency scale with it.
+#                       A per-run schedule file models/AIS3_proj_ssa_<exp>.TIME_STEP ("<year> <dt>" lines) changes the
+#                       step from a given year on, at the chain's next chunk (collapse run: 0.1 again from 2184).
+#   AIS3_PROJ_THIN_COLD=<H_c>  no sliding under thin grounded ice (default 0 = off): friction coefficient x
+#                       AIS3_PROJ_THIN_COLD_FACTOR (default 10, i.e. 100x the drag) on grounded ice thinner than
+#                       H_c / 2, ramping (in the exponent) to x1 at H_c, from the thickness at the start of each
+#                       solve / collapse sub-solve; the checkpoint keeps the original coefficient. A thermal stand-in:
+#                       thin ice is cold-based. Added 2026-12-01 for the v2 collapse run: from ~2190 ice 1-150 m
+#                       thick on Denman's trough walls (bed -435 to +1209 m within 2 km, surface slope up to 0.6)
+#                       slid at 20-35 km/yr (p = 3 drag ~ N^(1/3) u^(1/3) with N -> 0 as H -> 0), and 2199 ran
+#                       away on dt 0.1, 0.05 and 0.025 (worklog 6.35). It did NOT fix 2199: the runaway was thick
+#                       ice at the grounding line in the trough (31-38 km/yr), not the thin margin ice next to it.
+#                       Kept as an option, off by default; no run uses it.
+#   AIS3_PROJ_N_FLOOR=<f>  effective-pressure floor f x rho_i g H for the flotation N of the coupledN runs (the
+#                       checkpoints carry 0.07). With p = 3 the drag at the floor scales as f^(1/3). Added 2026-12-02
+#                       for the v2 collapse run from 2199: Denman's grounding line in the 3.8 km trough at 31-38 km/yr
+#                       needed a ~0.003 yr step (~17k SU per model year); a higher floor limits that speed.
+#                       It did NOT help: the fast ice was floating (no basal friction). Off by default.
+#   AIS3_PROJ_CALVE_NEWFLOAT=1  collapse runs: each annual collapse step also removes floating ice that was
+#                       grounded in the 2019 initial state (no ISMIP7 mask covers it). Added 2026-12-02 to test the
+#                       v2 collapse run past 2199, where ice up to 2.9 km thick floated off in Denman's trough with
+#                       no buttressing and spread at ~2e6 m/yr. Off by default. 'x,y,r' (km) limits it to a
+#                       disc (continent-wide it would remove 58,000 km3 of floating ice at 2199, mostly Weddell).
+#   Every sub-solve's year-end state is checked (NaN, ice thickness > 1.25 x the chunk-start maximum, ice speed
+#   > AIS3_PROJ_GUARD_VMAX, default 5e4 m/yr). A failing sub-solve is rerun from the same state on half the time
+#   step, down to AIS3_PROJ_DT_MIN (default 0.025); if it still fails, the chunk ends at its start (checkpoint,
+#   no chaining). Before 2026-11-26 such a state was adopted: the 2180-2182 collapse years did, until a pyissm
+#   consistency check raised at 2183 and the chunk was lost.
 #
 # Forcing is an anomaly on the reference state the model was calibrated with (worklog 4c):
 #   TF  = TF0  (Zhou climatology, as in the historical run) + [TF_gcm(t)  - TF_gcm(1995-2014)]
@@ -783,7 +817,26 @@ if 'projection_ssp_ssa' in steps:
     SMB_PARAM = 'dEBM2-8000m'
     CLIM_Y0, CLIM_Y1 = 1995, 2014
     START_YEAR = 2019.0
-    TIME_STEP = 0.1
+    TIME_STEP = float(os.environ.get('AIS3_PROJ_TIME_STEP', '0.1'))
+    assert 0.0 < TIME_STEP <= 0.1 and abs(1.0 / TIME_STEP - round(1.0 / TIME_STEP)) < 1e-9, \
+        f'AIS3_PROJ_TIME_STEP {TIME_STEP}: must divide 1 yr and be <= 0.1'
+    DT_MIN = float(os.environ.get('AIS3_PROJ_DT_MIN', '0.025'))
+    GUARD_VMAX = float(os.environ.get('AIS3_PROJ_GUARD_VMAX', '5e4'))
+    # No sliding under thin grounded ice (see header): friction coefficient x FACTOR**r, r = 0 at H >= H_c rising
+    # linearly to 1 at H <= H_c / 2, grounded ice only, from the thickness at the start of each (sub-)solve.
+    THIN_COLD_H = float(os.environ.get('AIS3_PROJ_THIN_COLD', '0'))          # H_c in m; 0 = off
+    THIN_COLD_F = float(os.environ.get('AIS3_PROJ_THIN_COLD_FACTOR', '10'))
+    # Effective-pressure floor (friction.effective_pressure_limit, fraction of overburden rho_i g H) override for
+    # the coupledN runs, applied to the state loaded at each chunk start; '' = keep the checkpoint's (0.07).
+    N_FLOOR = os.environ.get('AIS3_PROJ_N_FLOOR', '')
+    # Collapse runs: also remove, at each annual collapse step, floating ice that was grounded at 2019 (outside
+    # every collapse mask, which covers present-day shelves only). '' / 0 = off.
+    _cn = os.environ.get('AIS3_PROJ_CALVE_NEWFLOAT', '')
+    CALVE_NEWFLOAT = _cn not in ('', '0')
+    # '1' = everywhere; 'x,y,r' (km, EPSG:3031) = only within that disc (feasibility tests)
+    CALVE_DISC = [float(v) * 1e3 for v in _cn.split(',')] if ',' in _cn else None
+    assert CALVE_DISC is None or len(CALVE_DISC) == 3, _cn
+    assert THIN_COLD_H >= 0 and THIN_COLD_F >= 1, (THIN_COLD_H, THIN_COLD_F)
     TIME_SENTINEL = 1e9
     # 25-yr chunks after 2050 (2026-10-02): a chunk on a slow solve (ssp585 2050-2100 ran at ~20
     # steps/h, twice) then still fits its time request instead of losing the whole chunk.
@@ -875,6 +928,30 @@ if 'projection_ssp_ssa' in steps:
     init_path = f'{model_dir}/AIS3_proj_ssa_init{SSA_CALIB}.nc'
     baseline_path = f'{model_dir}/AIS3_proj_ssa_baseline{SSA_CALIB}.npz'
     stop_path = f'{model_dir}/AIS3_proj_ssa_{exp}.STOP'
+    # Per-run time-step schedule: models/AIS3_proj_ssa_<exp>.TIME_STEP, lines "<year> <dt>" (# comments allowed). A
+    # solve or collapse sub-solve starting at or after <year> uses <dt> as its base step (the year-end guard can still
+    # halve it); AIS3_PROJ_TIME_STEP applies before the first entry. Read at each chunk's start, like the STOP file, so
+    # it reaches a running chain at its next chunk. Added 2026-11-27 to return the v2 collapse run to dt 0.1 from 2184
+    # once its 2180 runaway had passed on 0.05 (worklog 6.35).
+    step_path = f'{model_dir}/AIS3_proj_ssa_{exp}.TIME_STEP'
+    step_sched = []
+    if os.path.exists(step_path):
+        for _line in open(step_path):
+            _f = _line.split('#')[0].split()
+            if _f:
+                _y, _d = float(_f[0]), float(_f[1])
+                assert 0.0 < _d <= 0.1 and abs(1.0 / _d - round(1.0 / _d)) < 1e-9, \
+                    f'{step_path}: time step {_d} must divide 1 yr and be <= 0.1'
+                step_sched.append((_y, _d))
+        step_sched.sort()
+        print(f"   time-step schedule from {step_path}: {step_sched} (before: {TIME_STEP:g})")
+
+    def base_dt(t):
+        d = TIME_STEP
+        for _y, _d in step_sched:
+            if t >= _y - 1e-9:
+                d = _d
+        return d
 
     def _last_step(ts, field, nv):
         if isinstance(ts, list):
@@ -996,6 +1073,28 @@ if 'projection_ssp_ssa' in steps:
             assert int(md.friction.coupling) == 2, f'{resume_file}: coupledN checkpoint has coupling {md.friction.coupling}'
             assert np.all(np.asarray(md.friction.p) == (3.0 if friction_mode == 'coupledN_p3' else 1.0)), 'friction.p'
             print(f"   friction {friction_mode}: carried over from the checkpoint (coupling 2, rescaled C)")
+
+    if N_FLOOR:
+        _old = float(md.friction.effective_pressure_limit)
+        md.friction.effective_pressure_limit = float(N_FLOOR)
+        assert 0.0 < float(N_FLOOR) <= 1.0, N_FLOOR
+        print(f"   friction: effective-pressure floor {_old:g} -> {float(N_FLOOR):g} x rho_i g H (AIS3_PROJ_N_FLOOR)")
+
+    # -- Thin-ice friction (AIS3_PROJ_THIN_COLD): keep the checkpoint's coefficient; the enhanced one is set per
+    # (sub-)solve and the original is restored before the checkpoint is saved, so nothing compounds.
+    C_shape = np.shape(md.friction.coefficient)
+    C_base = np.asarray(md.friction.coefficient, dtype=float).ravel().copy()
+
+    def apply_thin_cold(md, t):
+        if THIN_COLD_H <= 0:
+            return
+        H_ = np.asarray(md.geometry.thickness, dtype=float).ravel()
+        gr_ = (np.asarray(md.mask.ocean_levelset, dtype=float).ravel() > 0) & \
+              (np.asarray(md.mask.ice_levelset, dtype=float).ravel() < 0)
+        r_ = np.where(gr_, np.clip((THIN_COLD_H - H_) / (0.5 * THIN_COLD_H), 0.0, 1.0), 0.0)
+        md.friction.coefficient = (C_base * THIN_COLD_F ** r_).reshape(C_shape)
+        print(f"      thin-ice friction at {t:.1f}: grounded H < {THIN_COLD_H:g} m on {int((r_ > 0).sum())} vertices "
+              f"(full x{THIN_COLD_F:g} on {int((r_ >= 1).sum())})")
 
     # -- Melt parameters -------------------------------------------------------------------
     if melt_choice != 'ref':
@@ -1301,6 +1400,8 @@ if 'projection_ssp_ssa' in steps:
             held[e[anchored[lab]].ravel()] = True
             return ice & ~held
 
+        _calve_cache = {}
+
         def apply_collapse(md, on, t):
             """Make masked floating ice ice-free (ice_levelset +1, thickness min_thickness), together with
             the unanchored pieces (see _detached) this leaves, which would otherwise have rigid-body
@@ -1309,6 +1410,18 @@ if 'projection_ssp_ssa' in steps:
             oln = np.asarray(md.mask.ocean_levelset, dtype=float).ravel()
             ice = il < 0
             cut = on & ice & (oln < 0)
+            newfl = np.zeros_like(cut)
+            if CALVE_NEWFLOAT:   # AIS3_PROJ_CALVE_NEWFLOAT: floating now, grounded in the 2019 initial state
+                if 'gr2019' not in _calve_cache:
+                    import netCDF4
+                    with netCDF4.Dataset(init_path) as _nc:
+                        _calve_cache['gr2019'] = np.asarray(_nc['mask/ocean_levelset'][:], dtype=float).ravel() > 0
+                newfl = ice & (oln < 0) & _calve_cache['gr2019'] & ~cut
+                if CALVE_DISC is not None:
+                    _x = np.asarray(md.mesh.x, dtype=float).ravel()
+                    _y = np.asarray(md.mesh.y, dtype=float).ravel()
+                    newfl &= np.hypot(_x - CALVE_DISC[0], _y - CALVE_DISC[1]) <= CALVE_DISC[2]
+                cut = cut | newfl
             # every unanchored piece goes, also when nothing is cut this year: pieces left away from
             # the cut (grounding-line migration between years) gave 1e15 m/yr rigid-body modes and the
             # 2089 failures; removing all of them (113 vertices) gave a normal solve (worklog 6.15)
@@ -1332,7 +1445,8 @@ if 'projection_ssp_ssa' in steps:
             md.mask.ocean_levelset = oln_new
             md.geometry.thickness, md.geometry.base, md.geometry.surface = H, base, base + H
             collapsed_at[gone & np.isnan(collapsed_at)] = t
-            print(f"      collapse at {t:.1f}: {int(cut.sum())} masked floating ice vertices + {int(berg.sum())} "
+            print(f"      collapse at {t:.1f}: {int(cut.sum() - newfl.sum())} masked floating ice vertices + "
+                  f"{int(newfl.sum())} newly floating (grounded in 2019) + {int(berg.sum())} "
                   f"unanchored -> ice-free; ice vertices left {int((il < 0).sum())}")
 
     # -- Solver setup, same physics as historical_dhdt_tuning_ssa -------------------------------
@@ -1351,8 +1465,8 @@ if 'projection_ssp_ssa' in steps:
         'IceVolume', 'IceVolumeAboveFloatation', 'GroundedArea', 'FloatingArea',
         'TotalSmb', 'TotalFloatingBmb', 'TotalGroundedBmb', 'GroundinglineMassFlux', 'IcefrontMassFlux',
     ]
-    md.timestepping.time_step = TIME_STEP
-    md.settings.output_frequency = 1 if smoke else int(round(1.0 / TIME_STEP))  # annual
+    md.timestepping.time_step = base_dt(current_time)
+    md.settings.output_frequency = 1 if smoke else int(round(1.0 / base_dt(current_time)))  # annual
     md.settings.solver_residue_threshold = 1e-3
     if collapse:  # the 2089 collapse sub-solve was rejected at residue 1.9e-3 (twice), worklog 6.15
         md.settings.solver_residue_threshold = float(os.environ.get('AIS3_PROJ_RESIDUE', '1e-2'))
@@ -1388,8 +1502,12 @@ if 'projection_ssp_ssa' in steps:
     # Inner walltime floor per collapse sub-solve: 4 h until 2026-10-23, when 2148 used 3h42 (years
     # after ~2145 hit the iteration cap on 6-9 of 10 steps, worklog 6.18)
     collapse_inner_min = int(os.environ.get('AIS3_PROJ_COLLAPSE_INNER_MIN', '480'))
-    steps_list = []
+    steps_list, steps_dt = [], []
     failed = False
+    # guard threshold for the sub-solve end states: 1.25 x the thickest ice at the chunk start (4.87 km, Denman, in
+    # every run so far)
+    H_GUARD = 1.25 * float(np.max(np.asarray(md.geometry.thickness, dtype=float).ravel()[
+        np.asarray(md.mask.ice_levelset, dtype=float).ravel() < 0]))
 
     def _solve_watched(md, budget_min):
         """solve() without pyissm's blind lock-file wait (every projection chunk): submit, then
@@ -1411,7 +1529,30 @@ if 'projection_ssp_ssa' in steps:
             if os.path.exists(f):
                 os.makedirs(f'{rdir0}_attempts', exist_ok=True)
                 os.rename(f, f'{rdir0}_attempts/{md.miscellaneous.name}.{ext}.prev{stamp}')
-        md = pyissm.model.execute.solve(md, 'Transient', batch=True, load_only=False, runtime_name=False)
+        # Jobs of this name already in PBS before this launch (e.g. one just qdel'd, still staging out): their usage
+        # footer can land in the new run directory after the launch has wiped it. 2026-11-28: the auto-qdel'd dt-0.1
+        # job of collapse sub2187 did, the guard's dt-0.05 rerun was taken as failed and a duplicate launched into
+        # the same directory (the first copy kept writing into the wiped one). Footers of these jobs are ignored.
+        _q0 = subprocess.run(['qselect', '-u', os.environ.get('USER', ''), '-N', f'{md.miscellaneous.name}.queue'],
+                             capture_output=True, text=True)
+        pre_ids = {j.split('.')[0] for j in _q0.stdout.split()}
+        # pyissm marshals basalforcings.tf (a list of per-depth time series, format MatArray) through a shallow copy
+        # and multiplies each array's time row by yts IN PLACE, so after one submission md's TF times are in seconds;
+        # a retry or guard rerun with the same md multiplied them again, every forcing time lay ~1e15 yr ahead and
+        # ISSM held the first column: ocean forcing frozen at the solve's start year (found 2026-11-30 in 13 retried
+        # 25-yr chunks, worklog 6.35). Keep a copy and restore it after every submission.
+        _tf = getattr(md.basalforcings, 'tf', None)
+        tf_keep = [np.array(a, dtype=float, copy=True) for a in _tf] if isinstance(_tf, list) else None
+        # a Python exception here (pyissm's consistency check raised on the runaway state at 2183, losing the
+        # chunk, 2026-11-25) is a failed solve, so the chunk still ends with a checkpoint
+        try:
+            md = pyissm.model.execute.solve(md, 'Transient', batch=True, load_only=False, runtime_name=False)
+        except Exception as e:
+            print(f"   submitting {md.miscellaneous.name} raised {type(e).__name__}: {e}")
+            return md, False
+        finally:
+            if tf_keep is not None:
+                md.basalforcings.tf = tf_keep
         rdir = f'{md.cluster.executionpath}/{md.private.runtimename}'
         lock = f'{rdir}/{md.miscellaneous.name}.lock'
         outlog = f'{rdir}/{md.miscellaneous.name}.outlog'  # PBS appends its usage footer when the job ends
@@ -1427,7 +1568,9 @@ if 'projection_ssp_ssa' in steps:
             if os.path.exists(lock):
                 break
             try:
-                ended = ended + 1 if 'Exit Status:' in open(outlog, errors='replace').read()[-4000:] else 0
+                _tail = open(outlog, errors='replace').read()[-4000:]
+                _ids = re.findall(r'Job Id:\s+(\d+)', _tail)
+                ended = ended + 1 if ('Exit Status:' in _tail and not (_ids and _ids[-1] in pre_ids)) else 0
             except OSError:
                 ended = 0
             if ended >= 2:  # job over for two polls and still no lock file
@@ -1454,12 +1597,33 @@ if 'projection_ssp_ssa' in steps:
             if (_time.time() - t_start) / 60 > budget_min:
                 print(f"   wait budget {budget_min} min used up for {md.miscellaneous.name}")
                 return md, False
-        return pyissm.model.execute.load_results_from_cluster(md), True
+        try:
+            md = pyissm.model.execute.load_results_from_cluster(md)
+        except Exception as e:
+            print(f"   loading results of {md.miscellaneous.name} raised {type(e).__name__}: {e}")
+            return md, False
+        # ISSM writes the lock file last, so an inner job still running once its results are loaded (minutes later)
+        # is hung in shutdown: 2026-11-26 the SEM1+fb 2225-2250 job kept 48 cores at 100% for 44 min after its lock,
+        # with 15 h of walltime left. End it.
+        q = subprocess.run(['qselect', '-u', os.environ.get('USER', ''), '-N', f'{md.miscellaneous.name}.queue'],
+                           capture_output=True, text=True)
+        if q.stdout.split():
+            print(f"   {md.miscellaneous.name}: inner job still running after its results loaded -- qdel {q.stdout.split()}")
+            subprocess.run(['qdel', *q.stdout.split()], capture_output=True, text=True)
+            # wait (up to 15 min) until it has left PBS, i.e. its footer has been written, before a guard rerun can
+            # relaunch into the same directory (see pre_ids above)
+            for _ in range(30):
+                _time.sleep(30)
+                q = subprocess.run(['qselect', '-u', os.environ.get('USER', ''), '-N',
+                                    f'{md.miscellaneous.name}.queue'], capture_output=True, text=True)
+                if q.returncode == 0 and not q.stdout.split():
+                    break
+        return md, True
     for s0, s1 in zip(sub_edges[:-1], sub_edges[1:]):
         if steps_list:  # carry the previous sub-solve's end state over
             # Not enough driver time left for another sub-solve (inner time + 1 h queue allowance):
             # end the chunk at s0 instead, so it still writes its checkpoint and queues the next one.
-            need = max(collapse_inner_min, 60 * int(np.ceil(10.0 * (s1 - s0) * 12.6 / 60))) + 60
+            need = int(max(collapse_inner_min, 60 * int(np.ceil(10.0 * (s1 - s0) * 12.6 / 60))) * 0.1 / base_dt(s0)) + 60
             if wall_min - 90 - (_time.time() - t_wall0) / 60 < need:
                 print(f"-- driver time short for {s0:.1f}-{s1:.1f}: ending this chunk at {s0:.1f}")
                 t1 = s0
@@ -1469,6 +1633,7 @@ if 'projection_ssp_ssa' in steps:
         sub_name = run_name if len(sub_edges) == 2 else f'{run_name}_sub{s0:.1f}'
         if collapse:
             apply_collapse(md, [m for y, m in segs if y <= s0 + 1e-9][-1], s0)
+        apply_thin_cold(md, s0)
         if len(sub_edges) > 2:
             if tf_full is not None:
                 md.basalforcings.tf = [_window(a, s0, s1) for a in tf_full]
@@ -1477,19 +1642,25 @@ if 'projection_ssp_ssa' in steps:
         md.timestepping.start_time = s0
         md.timestepping.final_time = s1
         md.miscellaneous.name = sub_name
-        # Inner solve: 3x the historical run's 12.6 min per model year (20 h for 2019-2050, 16 h for a
-        # 25-yr chunk), enough for a solve running at ~1/3 of normal speed.
-        # AIS3_PROJ_TIME_FACTOR overrides the 3x, for reruns after slow-node walltime kills (worklog 6.14)
-        md.cluster.time = max(60, 60 * int(np.ceil(float(os.environ.get('AIS3_PROJ_TIME_FACTOR', '3'))
-                                                   * (s1 - s0) * 12.6 / 60)))
-        if collapse:  # steps after a large collapse hit the 100-iteration cap (~12 min each, smoke 180869837)
-            md.cluster.time = max(collapse_inner_min, 60 * int(np.ceil(10.0 * (s1 - s0) * 12.6 / 60)))
-        md.settings.waitonlock = max(30, int(wall_min - 90 - (_time.time() - t_wall0) / 60))
-        print(f"   inner solve time {md.cluster.time} min; wait budget {md.settings.waitonlock} min")
-        print(f"-- Submitting and waiting on {sub_name}...")
-        # Watched solve for every run since 2026-11-21 (collapse only before): pyissm's blind lock-file wait left three
-        # stage-A drivers idle for 14-17 h after their inner jobs died in 1 min (MPI/UCX fault, node clx-0145).
-        if True:
+        dt, sub_failed = base_dt(s0), False
+        while True:
+            md.timestepping.time_step = dt
+            md.settings.output_frequency = 1 if smoke else int(round(1.0 / dt))  # annual
+            dt_scale = 0.1 / dt  # the time estimates below were measured on dt 0.1
+            # Inner solve: 3x the historical run's 12.6 min per model year (20 h for 2019-2050, 16 h for a
+            # 25-yr chunk), enough for a solve running at ~1/3 of normal speed.
+            # AIS3_PROJ_TIME_FACTOR overrides the 3x, for reruns after slow-node walltime kills (worklog 6.14)
+            md.cluster.time = max(60, 60 * int(np.ceil(float(os.environ.get('AIS3_PROJ_TIME_FACTOR', '3'))
+                                                       * (s1 - s0) * 12.6 * dt_scale / 60)))
+            if collapse:  # steps after a large collapse hit the 100-iteration cap (~12 min each, smoke 180869837)
+                md.cluster.time = max(int(collapse_inner_min * dt_scale),
+                                      60 * int(np.ceil(10.0 * (s1 - s0) * 12.6 * dt_scale / 60)))
+            md.cluster.time = min(md.cluster.time, 48 * 60)  # normal-queue limit for 48 cpus
+            md.settings.waitonlock = max(30, int(wall_min - 90 - (_time.time() - t_wall0) / 60))
+            print(f"   time step {dt:g} yr; inner solve time {md.cluster.time} min; wait budget {md.settings.waitonlock} min")
+            print(f"-- Submitting and waiting on {sub_name}...")
+            # Watched solve for every run since 2026-11-21 (collapse only before): pyissm's blind lock-file wait left
+            # three stage-A drivers idle for 14-17 h after their inner jobs died in 1 min (MPI/UCX fault, node clx-0145).
             md, ok = _solve_watched(md, md.settings.waitonlock)
             if not ok:  # NaNs here were not reproducible (2059 failed once, passed on rerun): retry once
                 budget = max(30, int(wall_min - 90 - (_time.time() - t_wall0) / 60))
@@ -1498,27 +1669,55 @@ if 'projection_ssp_ssa' in steps:
                     _time.sleep(600)
                     md, ok = _solve_watched(md, budget)
             if not ok:
-                # Keep what this chunk did: end it at s0 with a checkpoint (the state the failed
-                # solve started from, collapse at s0 already applied) and do not chain.
-                failed, t1 = True, s0
-                print(f"-- {sub_name} failed: ending this chunk at {s0:.1f}, chain stopped")
-                if not steps_list:
-                    raise SystemExit(f"{sub_name}: first sub-solve of the chunk failed -- nothing to save")
+                sub_failed = True
                 break
 
-        ts = md.results.TransientSolution
-        # md.results.TransientSolution is a pyissm `solution` holding a `.steps` list; attribute access
-        # on the solution itself returns every step stacked, not one step.
-        sub_steps = list(ts.steps) if hasattr(ts, 'steps') else (ts if isinstance(ts, list) else [ts])
-        sub_times = np.array([float(getattr(s, 'time', np.nan)) for s in sub_steps])
-        # The solve must have reached s1. A solve killed at its walltime leaves a partial outbin that
-        # pyissm loads without complaint; adopting its last step and saving it as t1 silently skipped
-        # 19, 13 and 4 model years in three runs (worklog 6.10). Stop here instead: no history, no
-        # checkpoint, no next chunk.
-        if sub_times.size == 0 or abs(sub_times[-1] - s1) > 1e-6:
-            raise SystemExit(f"{sub_name}: solve ended at t={sub_times[-1] if sub_times.size else 'none'}, not {s1} "
-                             f"(inner job killed or failed?) -- no checkpoint written, chain stopped")
+            ts = md.results.TransientSolution
+            # md.results.TransientSolution is a pyissm `solution` holding a `.steps` list; attribute access
+            # on the solution itself returns every step stacked, not one step.
+            sub_steps = list(ts.steps) if hasattr(ts, 'steps') else (ts if isinstance(ts, list) else [ts])
+            sub_times = np.array([float(getattr(s, 'time', np.nan)) for s in sub_steps])
+            # The solve must have reached s1. A solve killed at its walltime leaves a partial outbin that
+            # pyissm loads without complaint; adopting its last step and saving it as t1 silently skipped
+            # 19, 13 and 4 model years in three runs (worklog 6.10). Stop here instead: no history, no
+            # checkpoint, no next chunk.
+            if sub_times.size == 0 or abs(sub_times[-1] - s1) > 1e-6:
+                raise SystemExit(f"{sub_name}: solve ended at t={sub_times[-1] if sub_times.size else 'none'}, not {s1} "
+                                 f"(inner job killed or failed?) -- no checkpoint written, chain stopped")
+            # Plausibility of the state about to be adopted (see the header: the 2180-2182 collapse runaway was
+            # adopted three times). Only the end state is checked: the one-step speed spikes in the first step
+            # after a collapse (to 4e16 m/yr at the new front, 2156-2179) recover within the year.
+            ice_now = np.asarray(md.mask.ice_levelset, dtype=float).ravel() < 0
+            H_end = np.asarray(sub_steps[-1].Thickness, dtype=float).ravel()
+            v_end = np.asarray(sub_steps[-1].Vel, dtype=float).ravel()
+            bad = []
+            if not (np.all(np.isfinite(H_end[ice_now])) and np.all(np.isfinite(v_end[ice_now]))):
+                bad.append('NaN')
+            elif H_end[ice_now].max() > H_GUARD:
+                bad.append(f'max ice thickness {H_end[ice_now].max():.4g} m > {H_GUARD:.4g}')
+            if not bad and v_end[ice_now].max() > GUARD_VMAX:
+                bad.append(f'max ice speed {v_end[ice_now].max():.4g} m/yr > {GUARD_VMAX:.4g}')
+            if not bad:
+                break
+            budget = max(30, int(wall_min - 90 - (_time.time() - t_wall0) / 60))
+            print(f"   {sub_name} end state implausible on dt {dt:g}: {'; '.join(bad)}")
+            if dt / 2 < DT_MIN - 1e-12 or budget < 2 * md.cluster.time + 60:
+                print(f"   no smaller time step allowed (AIS3_PROJ_DT_MIN {DT_MIN:g}) or no driver time left -- not adopted")
+                sub_failed = True
+                break
+            dt /= 2
+            md.results.TransientSolution = []
+            print(f"-- rerunning {sub_name} from the same state on dt {dt:g}")
+        if sub_failed:
+            # Keep what this chunk did: end it at s0 with a checkpoint (the state the failed
+            # solve started from, collapse at s0 already applied) and do not chain.
+            failed, t1 = True, s0
+            print(f"-- {sub_name} failed: ending this chunk at {s0:.1f}, chain stopped")
+            if not steps_list:
+                raise SystemExit(f"{sub_name}: first sub-solve of the chunk failed -- nothing to save")
+            break
         steps_list += sub_steps
+        steps_dt += [dt] * len(sub_steps)
     run_name = f'AIS3_proj_ssa_{exp}_{current_time:.0f}-{t1:.0f}' + ('_smoke' if smoke else '')
     md.miscellaneous.name = run_name
     times = np.array([float(getattr(s, 'time', np.nan)) for s in steps_list])
@@ -1535,6 +1734,9 @@ if 'projection_ssp_ssa' in steps:
              ocean_levelset=_stack('MaskOceanLevelset'), vel=_stack('Vel'),
              melt=_stack('BasalforcingsFloatingiceMeltingRate'), smb=_stack('SmbMassBalance'),
              **({'collapsed_at': collapsed_at} if collapse else {}),
+             time_step=np.array(steps_dt, dtype=float),
+             thin_cold=np.array([THIN_COLD_H, THIN_COLD_F]),
+             n_floor=np.array(float(md.friction.effective_pressure_limit)),
              **({'surface': _stack('Surface')} if smb_feedback else {}),
              **{f'scalar_{n}': v for n, v in scalars.items()})
     rho_sw, A_OCEAN = 1028.0, 3.625e14
@@ -1555,6 +1757,7 @@ if 'projection_ssp_ssa' in steps:
             md.timestepping.start_time = md.timestepping.final_time = t1
         md.results.TransientSolution = []
         set_static_forcing(md, tf0, tf_depths0, smb0)
+        md.friction.coefficient = C_base.reshape(C_shape)   # undo the thin-ice enhancement (AIS3_PROJ_THIN_COLD)
         ckpt = f'{model_dir}/AIS3_proj_ssa_{exp}_{t1:.0f}.nc'
         pyissm.model.io.save_model(md, ckpt + '.tmp')
         os.replace(ckpt + '.tmp', ckpt)
@@ -1570,7 +1773,10 @@ if 'projection_ssp_ssa' in steps:
                             'AIS3_LARMIP_MASK_VAR', 'AIS3_PROJ_COLLAPSE', 'AIS3_PROJ_COLLAPSE_VER',
                             'AIS3_PROJ_FRICTION', 'AIS3_PROJ_TIME_FACTOR', 'AIS3_PROJ_RESIDUE', 'AIS3_PROJ_COLLAPSE_INNER_MIN',
                             'AIS3_PROJ_CHUNK_YEARS', 'AIS3_SSA_CALIB', 'AIS3_PROJ_SMBFB', 'AIS3_PROJ_SMBFB_GCM',
-                            'AIS3_PROJ_MELTINTERP', 'AIS3_ISSM_DIR', 'AIS3_PROJ_DRIFTCORR', 'AIS3_PROJ_STALL_MIN')
+                            'AIS3_PROJ_MELTINTERP', 'AIS3_ISSM_DIR', 'AIS3_PROJ_DRIFTCORR', 'AIS3_PROJ_STALL_MIN',
+                            'AIS3_PROJ_TIME_STEP', 'AIS3_PROJ_DT_MIN', 'AIS3_PROJ_GUARD_VMAX',
+                            'AIS3_PROJ_THIN_COLD', 'AIS3_PROJ_THIN_COLD_FACTOR', 'AIS3_PROJ_N_FLOOR',
+                            'AIS3_PROJ_CALVE_NEWFLOAT')
                        if os.environ.get(k))
             log = f'{site.CONFIG}/logs/proj_ssa_{exp}_{t1:.0f}-next'
             out = subprocess.run(['qsub', *site.qsub_args(), '-v', env, '-N', f'proj_{exp}'[:15],

@@ -1,0 +1,446 @@
+%% ACCESS-AIS3 v1.0 model description paper (GMD), draft of 2026-11-27.
+%% Source of record for the text; converted from the shared draft doc.
+%%
+%% Builds with the Copernicus LaTeX package (copernicus.cls, copernicus.bst: GMD template,
+%% e.g. on Overleaf). Without it, it falls back to the article class so the draft can be
+%% compiled anywhere:  pdflatex access_ais3_v1 && bibtex access_ais3_v1 && pdflatex x2
+%%
+%% [TODO] marks open items; numbers from runs still in progress are flagged in the text.
+
+\IfFileExists{copernicus.cls}{\def\cpfallback{0}}{\def\cpfallback{1}}
+\ifnum\cpfallback=0
+  \documentclass[gmd, manuscript]{copernicus}
+\else
+  \documentclass[11pt]{article}
+  \usepackage[a4paper, margin=2.5cm]{geometry}
+  \usepackage[authoryear, round]{natbib}
+  \usepackage{graphicx, amsmath, booktabs, hyperref}
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  % Copernicus commands, approximated for the draft build
+  \newcommand{\Author}[3][]{}
+  \newcommand{\affil}[2][]{}
+  \newcommand{\correspondence}[1]{}
+  \newcommand{\runningtitle}[1]{}
+  \newcommand{\runningauthor}[1]{}
+  \newcommand{\received}[1]{}\newcommand{\pubdiscuss}[1]{}\newcommand{\revised}[1]{}
+  \newcommand{\accepted}[1]{}\newcommand{\published}[1]{}\newcommand{\firstpage}[1]{}
+  \newcommand{\copyrightstatement}[1]{}
+  \newcommand{\introduction}{\section{Introduction}}
+  \newcommand{\conclusions}{\section{Conclusions}}
+  \newcommand{\codeavailability}[1]{\section*{Code availability}#1}
+  \newcommand{\dataavailability}[1]{\section*{Data availability}#1}
+  \newcommand{\authorcontribution}[1]{\section*{Author contributions}#1}
+  \newcommand{\competinginterests}[1]{\section*{Competing interests}#1}
+  \newenvironment{acknowledgements}{\section*{Acknowledgements}}{}
+  \newcommand{\tophline}{\toprule}
+  \newcommand{\middlehline}{\midrule}
+  \newcommand{\bottomhline}{\bottomrule}
+  \newcommand{\belowtable}[1]{\par\footnotesize #1\normalsize}
+\fi
+\graphicspath{{../figures/}}
+\newcommand{\todo}[1]{\textbf{[TODO: #1]}}
+\newcommand{\myr}{m\,yr$^{-1}$}
+\newcommand{\Gtyr}{Gt\,yr$^{-1}$}
+
+\begin{document}
+
+\title{ACCESS-AIS3 v1.0: an ISSM configuration of the Antarctic ice sheet with a history-matched basal-melt calibration}
+
+\Author[1]{Justin Kin Jun}{Hew}
+\Author[2]{Lawrence}{Bird}
+\Author[2]{Felicity}{McCormack}
+\Author[2]{Mike}{Tetley}
+\Author[2]{Chen}{Zhao}
+\Author[2]{John}{Reilly}
+\Author[2]{Jordan}{Hill}
+\affil[1]{ACCESS-NRI, Australia \todo{full address}}
+\affil[2]{\todo{co-author affiliations: one \texttt{\textbackslash affil} per institution, renumber the \texttt{\textbackslash Author} lines}}
+\correspondence{Justin Kin Jun Hew \todo{email}}
+
+\runningtitle{ACCESS-AIS3 v1.0}
+\runningauthor{J.~K.~J.~Hew et al.}
+
+\received{}\pubdiscuss{}\revised{}\accepted{}\published{}
+\firstpage{1}
+
+\ifnum\cpfallback=1 \author{Justin Kin Jun Hew$^{1}$, Lawrence Bird$^{2}$, Felicity McCormack$^{2}$, Mike Tetley$^{2}$,\\ Chen Zhao$^{2}$, John Reilly$^{2}$, Jordan Hill$^{2}$\\[2pt] \small $^{1}$ACCESS-NRI, Australia \quad $^{2}$\todo{co-author affiliations}}\date{Draft, 27 November 2026}\fi
+
+\maketitle
+
+\begin{abstract}
+We describe ACCESS-AIS3 v1.0, an Antarctic ice sheet configuration of the Ice-sheet and Sea-level System Model (ISSM) developed at ACCESS-NRI for stand-alone projections and future coupling to the ACCESS climate model. The model solves the shallow-shelf approximation on a 1.59-million-vertex unstructured mesh (${\le}1.5$\,km on fast-flowing grounded ice, 0.5--5\,km on ice shelves), initialised by inverting for basal friction and ice-shelf rheology against observed velocity.
+
+The main methodological step is a history-matched calibration of the ISMIP6/7 quadratic basal-melt parameterisation. Instead of choosing the heat-exchange velocity $\gamma_0$ from present-day melt alone, we score 40 values of $\gamma_0$ against four constraints (basin melt, melt by ice-draft bin, warm--cold sensitivity from ocean models, and Pine Island/Dotson interannual melt), with an explicit structural-error term. The value used in our earlier configuration, $\gamma_0 = 300$\,\myr, lies in the far tail; we adopt $\gamma_0 = 4000$\,\myr\ (range 1000--8000), which keeps the per-basin temperature corrections within $\pm2\,^{\circ}$C.
+
+With this calibration and a nonlinear Budd-type sliding law (basal drag $\propto u^{1/3}$) with flotation-dependent effective pressure, ssp585 forcing from CESM2-WACCM gives $+597$\,mm of sea-level equivalent by 2300 relative to a control run, against $+212$\,mm for the same model with $\gamma_0 = 300$ and linear sliding. Under MRI-ESM2-0 forcing the response is $+198$\,mm, of which ocean forcing alone gives $+223$\,mm. Under ssp126 and ssp534-over the ice sheet gains mass ($-109$ to $-135$\,mm by 2300) through increased snowfall. The configuration sensitivities (melt calibration, sliding law, sub-element melt, surface-elevation feedback) span a factor of about three at 2300; ice-shelf collapse adds 334\,mm by 2199, where the collapse run ends because a floating tongue nearly 3\,km thick forms in Denman Glacier's trough that the configuration, with no calving law, cannot represent. We document these, together with control drift and the numerics of collapse experiments, as a reference for users of the configuration.
+
+\todo{$\gamma_0 = 8000$ value provisional: rerun after a pyissm bug froze the ocean forcing in retried chunks (all other affected runs redone).}
+\end{abstract}
+
+\copyrightstatement{\todo{}}
+
+%% ------------------------------------------------------------------------------------------
+\introduction
+
+Antarctica's contribution to sea level after 2100 is the largest and least constrained term in long-term projections \citep{FoxKemper2021}. Most of that uncertainty comes from how ice-sheet models convert ocean warming into ice-shelf melt and how grounded ice responds to the resulting loss of buttressing \citep{Seroussi2020, TODO_ISMIP7}.
+
+ACCESS-AIS3 is the Antarctic ice sheet component being developed at ACCESS-NRI. Its first uses are stand-alone experiments for ISMIP7 and LARMIP-3 \citep{TODO_LARMIP3}, and it is designed for later coupling to the ACCESS climate model. This paper documents version 1.0 of the configuration: its numerics, initialisation, calibration, and behaviour under ISMIP7 forcing to 2300.
+
+Three aspects are new relative to earlier ISSM Antarctic configurations:
+\begin{enumerate}
+\item \textbf{History-matched melt calibration.} The ISMIP6 quadratic melt law \citep{Jourdain2020} is usually calibrated to present-day melt, which constrains the product of $\gamma_0$ and the temperature correction but not their ratio, and hence not the melt sensitivity. We add sensitivity and variability constraints and a structural-error term, and calibrate on a dense grid of $\gamma_0$ (Sect.~\ref{sec:meltcal}).
+\item \textbf{Configuration sensitivities to 2300.} We run the same forcing through the alternative choices a user of the configuration has to make: melt calibration, sliding law, sub-element melt at the grounding line, surface-elevation feedback on SMB, and ice-shelf collapse (Sects.~\ref{sec:experiments}--\ref{sec:results}).
+\item \textbf{Numerics for collapse experiments.} Removing ice shelves under ISMIP7 collapse masks requires handling of detached ice and a smaller time step once grounding lines retreat into deep troughs; we document both, and the point at which the configuration can no longer continue such a run (Sect.~\ref{sec:numerics}).
+\end{enumerate}
+
+Section~\ref{sec:model} describes the model, Sect.~\ref{sec:init} its initialisation and calibration, and Sect.~\ref{sec:eval} its present-day behaviour. Sections~\ref{sec:experiments} and \ref{sec:results} describe the projection experiments and their results; Sect.~\ref{sec:discussion} discusses drift, numerics and limitations.
+
+%% ------------------------------------------------------------------------------------------
+\section{Model description}\label{sec:model}
+
+ACCESS-AIS3 v1.0 runs ISSM \citep{Larour2012} at commit 40c764c7, the ACCESS-NRI build issm-git.2026.05.18, driven from Python through pyISSM. Table~\ref{tab:config} lists the configuration; the subsections give the choices that differ from ISSM defaults.
+
+\begin{table*}[t]
+\caption{ACCESS-AIS3 v1.0 configuration (v2 projection settings).}\label{tab:config}
+\footnotesize
+\begin{tabular}{p{0.20\textwidth}p{0.40\textwidth}p{0.32\textwidth}}
+\tophline
+Component & Setting & Source / note \\
+\middlehline
+Stress balance & Shallow-shelf approximation (SSA) \citep{MacAyeal1989} & A higher-order configuration exists but flows 10--15\,\% too fast; not used here \\
+Mesh & 1\,588\,886 vertices, 3\,173\,063 triangles; ${\le}1.5$\,km on grounded ice faster than 50\,\myr, 0.5--5\,km on ice shelves, ${\le}5$\,km in the ocean buffer & bamg, metric from observed speed \\
+Geometry & Bed, surface, thickness & BedMachine Antarctica v3 \citep{Morlighem2020} \\
+Velocity (inversion target) & MEaSUREs InSAR-based velocity v2 & \citet{Rignot2017} \\
+Grounded-ice rheology & Glen $n=3$, $B$ from RACMO2.4p1 surface temperature & Rate factor of \citet{CuffeyPaterson2010} \\
+Ice-shelf rheology & $B$ inverted against observed velocity & Sect.~\ref{sec:inversions} \\
+Sliding (historical) & Budd, $p=q=1$, prescribed effective pressure $N$ & $N$ from \citet{TODO_Ehrenfeucht2024}, floored at $0.07\,\rho_i g H$ \\
+Sliding (v2 projections) & Budd, $p=3$, $q=1$, $N$ from flotation, same floor & $C$ rescaled once at 2019 to keep basal drag (Sect.~\ref{sec:sliding}) \\
+Grounding line & Sub-element migration & Melt on fully floating elements only (SEM1 as a test) \\
+Basal melt & ISMIP6 local quadratic law, 16 IMBIE2 basins \citep{TODO_IMBIE} & Sect.~\ref{sec:melt}, calibrated in Sect.~\ref{sec:meltcal} \\
+Ocean forcing & Zhou TF climatology + ISMIP7 GCM anomaly & Sect.~\ref{sec:forcing} \\
+SMB & RACMO2.4p1 1995--2014 mean + ISMIP7 dEBM2-8000m anomaly & Optional elevation feedback (Sect.~\ref{sec:smb}) \\
+Calving front & Fixed; ice removed only by collapse masks & Sect.~\ref{sec:collapse} \\
+Thermal model & Off (temperature, hence $B$, fixed) & \\
+Time step & 0.1\,yr (collapse run: 0.05\,yr from 2175, see Sect.~\ref{sec:numerics}) & Sect.~\ref{sec:numerics} \\
+\bottomhline
+\end{tabular}
+\end{table*}
+
+\subsection{Stress balance and mesh}
+
+The SSA momentum balance is solved on all elements holding ice with a Picard iteration (residual threshold $10^{-3}$, $10^{-2}$ in collapse runs; at most 100 iterations). The mesh is refined by speed and by grounded/floating mask, and an ocean buffer surrounds the continent so that the calving front is an interior material interface with an ocean-pressure (Neumann) condition. Element sizes, as $\sqrt{2A}$ for element area $A$, have a median of 1.4\,km and 5th and 95th percentiles of 0.5 and 5.1\,km (Fig.~\ref{fig:mesh}).
+
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{paper_fig1_mesh.png}
+\caption{Element size of the SSA mesh on ice (mean of $\sqrt{2A}$ over the elements around each vertex): (a) the whole ice sheet, (b) the Amundsen Sea Embayment (box in a). Black lines: grounding line; grey lines: ice front.}\label{fig:mesh}
+\end{figure*}
+
+\subsection{Basal sliding}\label{sec:sliding}
+
+Basal drag follows the Budd law \citep{Budd1979}
+\begin{equation}
+\boldsymbol{\tau}_b = -C^2 N^{q/p}\, |\boldsymbol{u}_b|^{1/p - 1}\, \boldsymbol{u}_b ,
+\end{equation}
+with $q=1$. The historical run uses $p=1$ and $N$ prescribed from a subglacial-hydrology product. The v2 projections use $p=3$ and $N$ tied to flotation,
+\begin{equation}
+N = \max\!\left(\rho_i g H - \rho_w g \max(0, -b),\; 0.07\,\rho_i g H\right),
+\end{equation}
+so that drag falls as ice thins towards flotation. To keep the inverted present-day drag, $C$ is rescaled once at the start of the projections,
+\begin{equation}
+C_\mathrm{new} = C_\mathrm{old} \sqrt{ N_\mathrm{old}\, u_0^{\,1 - 1/p} \,/\, N_\mathrm{new}^{1/p} } ,
+\end{equation}
+with $u_0$ the 2019 sliding speed (floored at 1\,\myr). Over grounded ice the median flotation $N$ is 2.09 times the prescribed $N$, and the median $C$ factor is 1.37.
+
+\subsection{Basal melt}\label{sec:melt}
+
+Sub-shelf melt follows the local quadratic form of the ISMIP6 parameterisation \citep{Jourdain2020}:
+\begin{equation}
+m = \gamma_0 \left( \frac{\rho_{sw} c_p}{\rho_i L_f} \right)^2 \max(TF + \delta T_k, 0)\, |TF + \delta T_k| ,
+\end{equation}
+where $TF$ is the thermal forcing interpolated to the ice-shelf draft and $\delta T_k$ a temperature correction for IMBIE2 basin $k$. Melt is applied on fully floating elements only. ISSM's SubelementMelt1 option, which melts the floating part of grounding-line elements \citep{SeroussiMorlighem2018}, needed a one-line change to ISSM's ISMIP6 melt routine; we use it only as a sensitivity test (Sect.~\ref{sec:expts}).
+
+\subsection{Surface mass balance and elevation feedback}\label{sec:smb}
+
+SMB is the RACMO2.4p1 1995--2014 mean \citep{TODO_RACMO24} plus the GCM anomaly (Sect.~\ref{sec:forcing}). The optional elevation feedback uses ISSM's SMB-gradients scheme, $\mathrm{SMB} = \mathrm{SMB}_\mathrm{ref} + (\mathrm{d}\,\mathrm{SMB}/\mathrm{d}z)(s - s_0)$, with $s_0$ the 2019 surface and $\mathrm{d}\,\mathrm{SMB}/\mathrm{d}z$ the ISMIP7 dEBM2-8000m gradient field: the scenario's annual field when SMB forcing is on, otherwise the GCM's 1995--2014 mean.
+
+%% ------------------------------------------------------------------------------------------
+\section{Initialisation and calibration}\label{sec:init}
+
+The model is initialised in three steps: inversion for ice-shelf rheology and basal friction, a 1995--2019 historical run from the inverted geometry, and calibration of the melt law, which sets the historical run's melt.
+
+\subsection{Inversions}\label{sec:inversions}
+
+Ice-shelf rheology $B$ is inverted on floating ice alone, using an extracted sub-model with observed velocity imposed at its boundary. Misfit terms 101 and 103 (absolute and logarithmic velocity) are weighted 1 and 10, with Tikhonov regularisation $10^{-17}$ chosen from an L-curve.
+
+Basal friction $C$ (Budd, $p=q=1$) is then inverted with the shelf $B$ fixed, by m1qn3 minimisation of misfit terms 101/103 (weights 10/100) plus gradient regularisation (term 501, weight $10^{-4}$, from an L-curve), with $C$ bounded to $[0.1, 10]$ from an initial 1.8. The floating calving front keeps an ocean-pressure condition during the inversion. The grounded-ice velocity RMSE is 60.4\,\myr\ at the end of the inversion and 65.7\,\myr\ for the state the model runs from, after the observed thickness has been restored (below) and the velocity re-solved; the median absolute misfit on grounded ice is 7.1\,\myr\ (Fig.~\ref{fig:inv}). On the ice shelves the RMSE is 248\,\myr, and the largest misfits, with the model too fast, are on the Ronne--Filchner, Ross and Amery ice shelves. The target is the MEaSUREs v2 mosaic, assembled from 1996--2016 acquisitions \todo{verify the epoch against the NSIDC-0484 v2 documentation}.
+
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{paper_fig2_inversion.png}
+\caption{Ice speed of the initial state: (a) observed \citep[MEaSUREs v2,][]{Rignot2017}, (b) modelled with the inverted friction and ice-shelf rheology and the observed thickness, (c) modelled minus observed, clipped at $\pm300$\,\myr. Lines as in Fig.~\ref{fig:mesh}.}\label{fig:inv}
+\end{figure*}
+
+The inversion floors ice thinner than 100\,m to stabilise the solve; the floor is removed afterwards and the observed thickness restored. The historical run starts from the inverted geometry without relaxation, by design (only the higher-order track carries a relaxed state forward). \todo{one sentence on why.}
+
+\subsection{Historical run, 1995--2019}\label{sec:hist}
+
+The historical run is forced by annual RACMO2.4p1 SMB and the constant Zhou thermal-forcing climatology \citep{TODO_Zhou}, with melt from the calibration below. Its 2019.0 state is the start of every projection. Because the ocean is a climatology, the recalibration of the melt law changes the historical run very little (Sect.~\ref{sec:eval}).
+
+\subsection{History-matched melt calibration}\label{sec:meltcal}
+
+Calibrating the quadratic law to present-day melt alone constrains only the product $\gamma_0 (TF + \delta T)^2$: any $\gamma_0$ fits once $\delta T_k$ is refit per basin. The choice of $\gamma_0$ instead sets the melt sensitivity to warming, which is what matters for projections. We therefore score $\gamma_0$ on four terms, following the ISMIP6/7 protocol \citep{Jourdain2020, TODO_ISMIP7} but with their real targets:
+\begin{itemize}
+\item $J_1$: present-day melt in the 16 IMBIE2 basins;
+\item $J_2$: melt in 10 ice-draft bins, against the ISMIP7 observational target;
+\item $J_3$: basin-mean melt change between warm and cold ocean states from seven ocean models;
+\item $J_4$: interannual melt of Pine Island and Dotson ice shelves over the observed years.
+\end{itemize}
+
+For 40 values of $\gamma_0$ between 300 and 100\,000\,\myr\ (log-spaced), $\delta T_k$ is refit per basin to present-day melt, with and without a $\pm2\,^{\circ}$C cap. Each term is scored as
+\begin{equation}
+I_j = \mathrm{RMS}\left[ \frac{x_\mathrm{model} - x_\mathrm{target}}{\sqrt{\sigma^2 + (\delta\, |x_\mathrm{target}|)^2 + 1}} \right] ,
+\end{equation}
+with $\sigma$ the target uncertainty and $\delta$ a structural-error fraction. A value of $\gamma_0$ is ruled out if any $I_j > 3$; the remaining values are weighted by $\exp(-\sum_j I_j^2/2)$ under a log-uniform prior.
+
+With $\delta = 0.1$ nothing survives: the quadratic law cannot fit all four terms, so a structural term is needed. With $\delta = 0.3$, $\gamma_0 = 300$--7948 survive, with posterior 5th/50th/95th percentiles 404/2547/6782\,\myr\ and maximum a posteriori 4381\,\myr. $J_3$ sets the upper limit: its score is lowest near $\gamma_0 = 3000$--3800 and grows quickly above 9000. The $\pm2\,^{\circ}$C cap binds below $\gamma_0 \approx 4400$, where the Amundsen basin needs larger corrections.
+
+We adopt $\gamma_0 = 4000$\,\myr\ as reference and 1000 and 8000 as the range (Table~\ref{tab:melt}). For each member $\delta T_k$ is refit so that every basin matches its present-day melt exactly.
+
+\begin{table}[t]
+\caption{Melt calibration members. Warm--cold ratio: the model's basin-mean melt change between warm and cold ocean states divided by the ocean models' median.}\label{tab:melt}
+\footnotesize
+\begin{tabular}{lrlr}
+\tophline
+Member & $\gamma_0$ (\myr) & $\delta T_k$ range ($^{\circ}$C) & Warm--cold ratio \\
+\middlehline
+October (earlier) & 300 & 0.87 to 12.26 & 0.04 \\
+hm1000 & 1000 & 0.28 to 6.04 (6 basins $>2$) & 0.08 \\
+hm4000 (reference) & 4000 & $-0.44$ to 2.21 (Amundsen only $>2$) & $\sim$0.17 \\
+hm8000 & 8000 & $-0.93$ to 1.06 & $\sim$0.25 \\
+\bottomhline
+\end{tabular}
+\end{table}
+
+Even the reference member responds to ocean warming at about one sixth of the ocean models' median, and no member reproduces the observed 2009--2012 drop in Pine Island melt. Both are structural limits of the quadratic law that the calibration exposes rather than fixes. Figure~\ref{fig:hm} shows the four terms and the pseudo-posterior.
+
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{paper_fig3_calibration.png}
+\caption{History matching of $\gamma_0$. (a) Implausibility of the four terms with $\delta = 0.3$ after the per-basin refit of $\delta T_k$ (solid; $J_1 \approx 0$ by construction) and of $J_1$ with $\delta T_k$ capped at $\pm2\,^{\circ}$C (dashed); values above 3 rule a candidate out, and the shading marks the candidates not ruled out. (b) Pseudo-posterior $\exp(-\sum_j I_j^2/2)$ on a log-uniform prior for three structural-error levels; shading and vertical line: 5th--95th percentiles and median for $\delta = 0.3$. Triangles: the members used (filled) and the value of the earlier configuration (open).}\label{fig:hm}
+\end{figure*}
+
+%% ------------------------------------------------------------------------------------------
+\section{Present-day evaluation}\label{sec:eval}
+
+The historical run reproduces the 2002--2019 domain mass loss within about 25\,\Gtyr\ of CPOM altimetry \citep{TODO_CPOM}, but loses 100--150\,\Gtyr\ too much in 1996--2001 and misses the observed Amundsen acceleration (Table~\ref{tab:eval}).
+
+\begin{table*}[t]
+\caption{Mass change from the historical runs against CPOM altimetry (\Gtyr, on the region CPOM covers in every period), and Amundsen Sea sector speed in 2019 relative to 2007.}\label{tab:eval}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{p{0.27\textwidth}rrrrrr}
+\tophline
+Run & \multicolumn{3}{c}{Domain} & \multicolumn{2}{c}{Amundsen} & Amundsen speed \\
+ & 1996--2001 & 2002--2013 & 2014--2019 & 2002--2013 & 2014--2019 & 2019/2007 \\
+\middlehline
+CPOM observed & $+33.0$ & $-24.5$ & $-56.9$ & $-65.3$ & $-97.1$ & 1.180 \\
+v1.0 historical ($\gamma_0$ 4000, $p=1$, prescribed $N$) & $-105.7$ & $-49.7$ & $-53.6$ & $-91.2$ & $-76.4$ & 0.994 \\
+$\gamma_0$ 300, $p=1$, prescribed $N$ & $-103.5$ & $-44.4$ & $-47.9$ & $-88.6$ & $-73.2$ & 0.990 \\
+$\gamma_0$ 4000, $p=3$, flotation $N$ & $-146.3$ & $-41.8$ & $-41.4$ & $-89.6$ & $-78.4$ & 1.005 \\
+\bottomhline
+\end{tabular}
+\end{table*}
+
+Two misfits are shared by every configuration we ran and are larger than the differences between them:
+\begin{itemize}
+\item \textbf{Start-up transient, 1996--2001.} The inverted state is not in balance with the forcing, and the first years carry the adjustment. Scores from 2002 onwards avoid it.
+\item \textbf{No Amundsen acceleration.} The observed 18\,\% speed-up from 2007 to 2019 was driven by ocean variability and ice-shelf change that a climatological ocean does not contain. Runs within 3\,\% of no change cannot test the melt or sliding law against it.
+\end{itemize}
+
+Four friction-law variants ($p = 1$ or 3; prescribed or flotation $N$) differ by a factor of about three in 2014--2019 loss, but each metric favours a different law, so the record does not choose between them. We use $p=3$ with flotation $N$ for the v2 projections as the more physical law for retreating grounding lines, consistent with our LARMIP-3 submission, and show the October configuration ($p=1$) for comparison.
+
+The control projection, started from the 2019 state, gains 111\,\Gtyr\ of ice above flotation in its first year, while Antarctica is observed to be losing mass. Section~\ref{sec:drift} discusses how this drift is handled.
+
+Over 2003--2019, after the start-up transient, the modelled thickness change of grounded ice has an RMSE of 0.96\,\myr\ against the CPOM mean for the same years, with a bias of $+0.22$\,\myr\ (too little thinning) and a spatial correlation of 0.24 (Fig.~\ref{fig:hist}). The Amundsen Sea Embayment thins by 0.53\,\myr\ on average against 0.74\,\myr\ observed. Away from the coast the modelled field carries a $\pm1$\,\myr\ pattern on the scale of a few elements that the observations do not have; it is the imbalance of the unrelaxed initial state, and it is also present in the control, whose change is subtracted from every projection.
+
+A historical run with time-varying ocean forcing (ISMIP7 OCX `vary' pathway, which carries a 16-yr thermocline oscillation in the Amundsen, Getz and Aurora basins) scores within 0.5\,\% of its climatological twin in every basin. The forcing does reach the model: floating-ice volume differs between the two runs by up to 106\,km$^3$ (1.4\,\%) in the Amundsen Sea Embayment and 157\,km$^3$ under Getz, in phase with the oscillation. The response is confined to the ice shelves over 25 years and changes sign within the record, so it barely changes grounded mass loss.
+
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{paper_fig4_historical.png}
+\caption{Historical run, 2003--2019: (a) observed thickness change of grounded ice (CPOM, mean of the 2003--2018 annual fields; white where fewer than half the years have data), (b) modelled thickness change of grounded ice, (c) modelled change in speed. Lines as in Fig.~\ref{fig:mesh}.}\label{fig:hist}
+\end{figure*}
+
+%% ------------------------------------------------------------------------------------------
+\section{Projection experiments}\label{sec:experiments}
+
+All projections start from the 2019.0 historical state and run to 2300 under ISMIP7 forcing from two GCMs, CESM2-WACCM and MRI-ESM2-0, the only ones with ocean, SMB and collapse forcing beyond 2100.
+
+\subsection{Forcing}\label{sec:forcing}
+
+Forcing is applied as anomalies on the fields the model was calibrated with, so that the GCMs' present-day biases do not enter the melt calibration:
+\begin{align}
+TF(t) &= TF_\mathrm{Zhou} + \left[ TF_\mathrm{GCM}(t) - \overline{TF}_\mathrm{GCM}^{\,1995\text{--}2014} \right] , \\
+\mathrm{SMB}(t) &= \overline{\mathrm{SMB}}_\mathrm{RACMO}^{\,1995\text{--}2014} + \left[ \mathrm{SMB}_\mathrm{GCM}(t) - \overline{\mathrm{SMB}}_\mathrm{GCM}^{\,1995\text{--}2014} \right] .
+\end{align}
+GCM SMB is the ISMIP7 dEBM2-8000m product, the only one available for all seven ISMIP7 GCMs. Anomalies are annual, placed at mid-year, zero outside a source grid, and held at their last year past the end of a file. The control applies no anomaly.
+
+\subsection{Experiments}\label{sec:expts}
+
+Every result is reported as the change in ice volume above flotation $V_{af}$ relative to the run's own control, as sea-level equivalent:
+\begin{equation}
+\Delta \mathrm{SLE}(t) = -\frac{\rho_i}{\rho_{sw} A_o} \left[ \Delta V_{af}^\mathrm{run}(t) - \Delta V_{af}^\mathrm{ctrl}(t) \right] ,
+\end{equation}
+with $\rho_i = 917$\,kg\,m$^{-3}$, $\rho_{sw} = 1028$\,kg\,m$^{-3}$ and ocean area $A_o = 3.625\times10^{14}$\,m$^2$. Each configuration variant has its own control (Table~\ref{tab:expts}).
+
+The sub-element-melt member keeps total present-day melt unchanged: SEM1 adds 6\,\% to present-day melt at fixed $\delta T_k$, so $\delta T_k$ is refit (a shift of $-0.15$ to $-0.01\,^{\circ}$C per basin), isolating the effect of where melt is applied from how much.
+
+\begin{table*}[t]
+\caption{Projection experiments, all to 2300 (v2 = $\gamma_0$ 4000, $p=3$, flotation $N$). Status on 4 December 2026 \todo{remove at submission}.}\label{tab:expts}
+\footnotesize
+\begin{tabular}{p{0.14\textwidth}p{0.19\textwidth}p{0.15\textwidth}p{0.24\textwidth}p{0.13\textwidth}}
+\tophline
+Group & Experiment & GCM & Differs from v2 by & Status \\
+\middlehline
+Scenarios & ctrl, ssp126, ssp534-over, ssp585 & CESM2-WACCM, MRI-ESM2-0 & -- & complete \\
+Attribution & ssp585 ocean-only, SMB-only & MRI-ESM2-0 & one forcing set to zero anomaly & complete \\
+Attribution & ssp585 ocean-only & CESM2-WACCM & as above & at 2268 \\
+Melt calibration & ctrl + ssp585 & CESM2-WACCM & $\gamma_0$ 8000 & rerun at 2250 \\
+Melt calibration & ctrl + ssp585 & CESM2-WACCM & $\gamma_0$ 1000 & complete \\
+Earlier configuration & ctrl + ssp585, ssp126 & both & $\gamma_0$ 300, $p=1$, prescribed $N$ (``October'') & complete \\
+Sub-element melt & ctrl + ssp585 & CESM2-WACCM & SEM1, $\delta T_k$ refit to the same present-day melt & complete \\
+SMB feedback & ctrl + ssp585 & both & elevation feedback on & complete \\
+SEM1 + feedback & ctrl + ssp585 & CESM2-WACCM & both of the above & complete \\
+Drift correction & ctrl + ssp585 & CESM2-WACCM & fixed SMB correction (Sect.~\ref{sec:drift}) & complete \\
+Ice-shelf collapse & ssp585 & CESM2-WACCM & ISMIP7 collapse masks (Sect.~\ref{sec:collapse}) & ends at 2199 \\
+\bottomhline
+\end{tabular}
+\end{table*}
+
+\subsection{Ice-shelf collapse}\label{sec:collapse}
+
+The collapse experiment applies the ISMIP7 annual collapse mask for CESM2-WACCM ssp585 (fracture pathway C, v2.1). On 1 January each year, floating ice inside the mask is made ice-free (thickness 1\,m, outside the ice level set). Any remaining ice not connected through shared element edges to an anchored element (fully grounded, with non-zero friction at all three vertices) is removed too: such pieces have rigid-body modes and drove speeds to $10^{15}$\,\myr\ in tests. The run is solved one year at a time so that the mask can be applied between solves. The front is otherwise fixed.
+
+%% ------------------------------------------------------------------------------------------
+\section{Results}\label{sec:results}
+
+Under ssp585 the ice sheet first gains mass through increased snowfall and then loses it: CESM2-WACCM forcing gives $-99$\,mm at 2150 and $+597$\,mm at 2300, MRI-ESM2-0 $-60$\,mm and $+198$\,mm. Configuration choices change the 2300 result by a factor of about three (Table~\ref{tab:sle}, Figs.~\ref{fig:scen} and \ref{fig:sens}).
+
+\begin{table*}[t]
+\caption{Sea-level contribution relative to each run's own control (mm SLE; $+$ = rise). Values in brackets: latest year reached by runs still in progress, and the v2 collapse run, which ends at 2199 (Sect.~\ref{sec:numerics}) \todo{update}.}\label{tab:sle}
+\footnotesize
+\begin{tabular}{llrrr}
+\tophline
+Experiment & GCM & 2100 & 2200 & 2300 \\
+\middlehline
+v2 ssp585 & CESM2-WACCM & $-63.2$ & $-18.8$ & $+597.4$ \\
+v2 ssp585 & MRI-ESM2-0 & $-39.2$ & $-16.9$ & $+197.6$ \\
+v2 ssp534-over & CESM2-WACCM & $-42.9$ & $-94.5$ & $-121.5$ \\
+v2 ssp534-over & MRI-ESM2-0 & $-26.2$ & $-73.7$ & $-130.4$ \\
+v2 ssp126 & CESM2-WACCM & $-35.0$ & $-86.5$ & $-135.2$ \\
+v2 ssp126 & MRI-ESM2-0 & $-16.4$ & $-55.4$ & $-109.0$ \\
+v2 ssp585 ocean only & MRI-ESM2-0 & $+3.3$ & $+63.6$ & $+223.3$ \\
+v2 ssp585 ocean only & CESM2-WACCM & $+12.1$ & $+126.6$ & $+374.9$ \\
+v2 ssp585 SMB only & MRI-ESM2-0 & $-42.5$ & $-71.0$ & $+14.7$ \\
+v2 + SMB feedback, ssp585 & CESM2-WACCM & $-63.5$ & $-10.6$ & $+697.2$ \\
+v2 + SMB feedback, ssp585 & MRI-ESM2-0 & $-39.1$ & $-8.9$ & $+256.8$ \\
+$\gamma_0$ 1000, ssp585 & CESM2-WACCM & $-70.3$ & $-97.0$ & $+394.6$ \\
+$\gamma_0$ 8000, ssp585 & CESM2-WACCM & $-58.9$ & $+46.4$ & $+700.8$ \\
+v2 + SEM1, ssp585 & CESM2-WACCM & $-63.3$ & $-19.6$ & $+596.9$ \\
+v2 + SEM1 + feedback, ssp585 & CESM2-WACCM & $-63.6$ & $-11.5$ & $+697.5$ \\
+v2 + collapse, ssp585 & CESM2-WACCM & $-42.7$ & ($+311.3$ at 2199) & \\
+v2 drift-corrected, ssp585 & CESM2-WACCM & $-63.6$ & $-28.4$ & $+579.0$ \\
+October ssp585 & CESM2-WACCM & $-75.1$ & $-152.0$ & $+211.8$ \\
+October ssp585 & MRI-ESM2-0 & $-43.6$ & $-84.8$ & $-41.9$ \\
+October + collapse, ssp585 & CESM2-WACCM & $-64.4$ & $-27.6$ & $+521.7$ \\
+\bottomhline
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{projections_v2_scenarios.png}
+\caption{Sea-level contribution under v2 for (a) CESM2-WACCM and (b) MRI-ESM2-0, each run minus its own control; the October configuration in grey for reference.}\label{fig:scen}
+\end{figure*}
+
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{projections_v2_sensitivity.png}
+\caption{Configuration sensitivities: (a) melt and physics choices under ssp585 CESM2-WACCM, (b) ice-shelf collapse, (c) MRI-ESM2-0 attribution, (d) control drift. Dots mark runs still in progress \todo{final version}.}\label{fig:sens}
+\end{figure*}
+
+\subsection{Scenarios and attribution}
+
+Under ssp126 and ssp534-over the ice sheet gains mass through 2300 ($-109$ to $-135$\,mm), and the overshoot scenario ends close to ssp126. Under ssp585 the gain reverses after about 2150 under both GCMs, and the loss by 2300 is three times larger under CESM2-WACCM than under MRI-ESM2-0.
+
+The MRI-ESM2-0 attribution shows that ocean forcing drives the loss: ocean forcing alone gives $+223$\,mm by 2300, and SMB forcing alone gives a gain until about 2280 ($+15$\,mm at 2300). The two single-forcing runs sum to 40\,mm more than the run with both, so the responses are not additive: thicker ice from higher snowfall partly offsets ocean-driven retreat. Under CESM2-WACCM the order reverses after about 2250: ocean forcing alone gives $+247$\,mm at 2250, slightly more than both forcings together ($+236$\,mm), but $+375$\,mm at 2300 against $+597$\,mm, as the GCM's surface mass balance turns strongly negative over the last decades (mesh-mean anomaly $-3.8$\,m\,yr$^{-1}$ ice equivalent by 2275). No CESM2-WACCM SMB-only run was made.
+
+\subsection{Configuration sensitivities}
+
+The three choices that changed between the October and v2 configurations ($\gamma_0$ 300 to 4000; $p=1$ to 3; prescribed to flotation $N$) raise the CESM2-WACCM ssp585 result at 2300 from $+212$ to $+597$\,mm, and change the MRI-ESM2-0 result from a gain ($-42$\,mm) to a loss ($+198$\,mm).
+\begin{itemize}
+\item \textbf{Melt calibration.} Within the calibrated range, $\gamma_0 = 8000$ gives $+701$\,mm at 2300, 104\,mm (17\,\%) above the reference ($+597$\,mm), about the same as the SMB elevation feedback adds. The higher $\gamma_0$ also shortens the snowfall-driven gain: $-71$ against $-99$\,mm at 2150. Its control drifts as the reference control does ($-70.6$ vs.\ $-69.4$\,mm at 2300). At the low end, $\gamma_0 = 1000$ gives $+395$\,mm, 203\,mm (34\,\%) below the reference, and prolongs the gain ($-97$\,mm at 2200 against $-19$\,mm). The calibrated range is therefore asymmetric about the reference, $-34$\,\% to $+17$\,\% at 2300. \todo{why: compare ssp585 melt anomalies of the three members.} \todo{$\gamma_0 = 8000$ value from the rerun (provisional).}
+\item \textbf{SMB elevation feedback.} Adds 17\,\% at 2300 under CESM2-WACCM ($+697$ vs.\ $+597$\,mm) and 30\,\% under MRI-ESM2-0 ($+257$ vs.\ $+198$\,mm): lowering surfaces lose more mass at the surface.
+\item \textbf{Sub-element melt.} With present-day melt held fixed, SEM1 changes the 2300 result by less than 1\,mm, with or without the elevation feedback ($+596.9$ vs.\ $+597.4$\,mm; $+697.5$ vs.\ $+697.2$\,mm). In a LARMIP-3 abrupt-forcing test without the refit, SEM1 increased loss by a factor of 1.35. Here the refit (Sect.~\ref{sec:melt}) lowers the parameterised melt rate by 2--3\,\% across the floating ice (967 to 937\,\Gtyr\ in 2019 and 4083 to 4033\,\Gtyr\ in 2100, summed over floating vertices), consistent with it offsetting the melt that SEM1 adds in partly floating elements.
+\item \textbf{Ice-shelf collapse.} By 2199, when the v2 collapse run ends (Sect.~\ref{sec:numerics}), collapse adds 334\,mm under v2 ($+311$ vs.\ $-22$\,mm) against 123\,mm in the October configuration: the more sensitive sliding law turns the same shelf loss into 2.7 times more grounded-ice loss (2.4 times at 2175). The October collapse run reaches 2300, where collapse adds 310\,mm ($+522$ vs.\ $+212$\,mm).
+\end{itemize}
+
+\todo{Fig.~7: maps of thickness change and grounding-line position at 2300.}
+
+%% ------------------------------------------------------------------------------------------
+\section{Discussion}\label{sec:discussion}
+
+\subsection{Control drift}\label{sec:drift}
+
+The v2 control loses 25\,mm of sea-level equivalent by 2100 and 69\,mm by 2300 with no forcing anomaly, against 39 and 116\,mm for the October control. All results subtract the run's own control, which assumes drift and forced response add linearly.
+
+We test this with a drift-corrected pair: a fixed SMB correction equal to minus the control's first-year thinning rate, $(H(2020.0) - H(2019.1))/0.9$\,yr, applied to all ice. The correction holds the control within 0.2\,mm of its start through 2300 ($-0.1$\,mm at 2300, against $-69.4$\,mm uncorrected). The corrected ssp585 result lies below the subtracted one throughout: by 0.4\,mm at 2100, 3.5\,mm at 2150 (more gain), 9.6\,mm at 2200 and 18.4\,mm at 2300 ($+579.0$ against $+597.4$\,mm, 3.1\,\% less rise). Subtracting the control is therefore accurate to about 1\,\% at 2100 and overstates the 2300 contribution by about 3\,\%, small next to the configuration sensitivities.
+
+\subsection{Numerics of collapse experiments}\label{sec:numerics}
+
+Collapse creates new calving fronts in thick, fast ice, which stresses both the stress-balance and the transport solves. Three problems appeared in the v2 collapse run:
+\begin{itemize}
+\item \textbf{Detached ice.} Pieces left without an anchoring grounded element have no restoring force and reach $10^{15}$\,\myr. Removing every unanchored piece at each collapse (Sect.~\ref{sec:collapse}) fixed this.
+\item \textbf{Non-converged steps.} The first steps after a large removal often reach the 100-iteration cap, and a one-step speed spike (up to $10^{16}$\,\myr\ at vertices next to the new front) appears and decays within the year. These steps are accepted with a relaxed residual threshold ($10^{-2}$).
+\item \textbf{Transport instability.} The floating ice around Denman Glacier was removed between 2053 and 2160 (median 2075). By 2180 the glacier's grounding line had retreated into its trough, where the bed reaches $-3.8$\,km \citep{Morlighem2020}, and the glacier accelerated from 3.9 to 7.0\,km\,yr$^{-1}$ within 0.1\,yr. Every step converged, but the element Courant number reached about 4 at the 0.1-yr step, and thickness ran away to 21.7\,km within a year. The 2019--2175 results are unaffected: their thickness never exceeds the observed 4.8\,km in the Denman trough.
+\end{itemize}
+
+The run continues from 2175 with a 0.05-yr step. Every year's end state is checked for NaN, thickness above 1.25 times the starting maximum and speed above 50\,km\,yr$^{-1}$; a failing year is rerun at half the step, down to 0.025\,yr. Users of collapse experiments in this configuration should expect to need a time step of 0.05\,yr or less once grounding lines retreat into deep troughs. An adaptive Courant-limited step was not used: its global minimum is set by the fastest small element anywhere and would cost about five times more. At 0.05\,yr, 2180 passed the check: the fastest Denman speed fell from 6.3 to 5.6\,km\,yr$^{-1}$ over the year and the thickest ice there stayed at 3.9\,km, whereas at 0.1\,yr the same year ended at 154\,km\,yr$^{-1}$ and 21.7\,km. Each 0.05-yr year in which most steps reach the 100-iteration cap costs about 8\,h on 48 cores. From 2184 the run was returned to 0.1\,yr with the check as a backstop. The check rejected four of the first seven such years (thickness 35--344\,km by year end), all of which passed when rerun at 0.05\,yr, and the years that passed at 0.1\,yr were not cheaper, because more of their steps reached the iteration cap. The run therefore went back to 0.05\,yr from 2199. In all, each year from 2184 to 2199 was first tried at 0.1\,yr; six of these sixteen (2185, 2187, 2188, 2190, 2196 and 2199) were rejected and solved at 0.05\,yr instead. The history records the step of every output. Year 2199 failed the check at every step tried, and the run ends there. The step was not the cause. As Denman's grounding line retreated down the trough, ice up to 2.9\,km thick floated off. This ice lies outside every collapse mask, which covers present-day ice shelves only; the shelves around it had been removed by 2160, so nothing buttresses it; and with a fixed front and no calving law it persists as an unconfined floating tongue. The stress balance on the 2199 state converges, to speeds of $2\times10^{6}$\,\myr\ at the grounding line. We tried four changes on 2199 alone. A Courant-limited step of 0.0025\,yr (the ice was moving at 36--39\,km\,yr$^{-1}$ across 120-m elements) needed about 110\,h of a 48-core solve per model year, which is not affordable to 2300. Suppressing sliding under grounded ice thinner than 300\,m and raising the effective-pressure floor from 0.07 to $0.3\,\rho_i g H$ cannot act on floating ice and changed nothing. Removing the newly floating ice left a 2.5--2.9\,km ice face, which the SSA spreads at $3.6\times10^{6}$\,\myr; an ice face that high needs a cliff-failure law that this configuration does not have. The collapse result is therefore reported to 2199. Collapse experiments with fixed present-day collapse masks and no calving law will reach the same limit wherever a grounding line retreats into a trough deep enough to float ice of this thickness.
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item \textbf{Stress balance.} SSA only; our higher-order configuration flows 10--15\,\% too fast and costs over 100\,000 service units per run to 2300.
+\item \textbf{Fixed calving front.} Ice is removed only by collapse masks; there is no calving law. This ends the v2 collapse run at 2199 (Sect.~\ref{sec:numerics}).
+\item \textbf{No thermal evolution or glacial isostatic adjustment.}
+\item \textbf{Two GCMs.} Only CESM2-WACCM and MRI-ESM2-0 have ISMIP7 ocean, SMB and collapse forcing to 2300; the spread between them is a range, not an uncertainty estimate.
+\item \textbf{Melt law.} The quadratic law responds to warming at about one sixth of the ocean models' median at the reference $\gamma_0$ and cannot reproduce Pine Island's interannual variability.
+\item \textbf{Historical forcing.} The historical run uses a climatological ocean, so the observational record cannot discriminate between melt calibrations or sliding laws (Sect.~\ref{sec:eval}).
+\end{itemize}
+
+%% ------------------------------------------------------------------------------------------
+\conclusions
+
+ACCESS-AIS3 v1.0 is an SSA configuration of ISSM for Antarctica, initialised by inversion, run through 1995--2019, and driven by ISMIP7 anomalies to 2300. Its main points for users:
+\begin{enumerate}
+\item \textbf{Melt calibration needs more than present-day melt.} History matching against sensitivity and variability constraints, with an explicit structural error, moves the reference $\gamma_0$ from 300 to 4000\,\myr. Even so, the quadratic law responds to warming at about one sixth of the ocean models' median.
+\item \textbf{Configuration choices matter as much as forcing.} Changing $\gamma_0$ and the sliding law nearly triples the CESM2-WACCM ssp585 contribution at 2300 ($+212$ to $+597$\,mm) and turns the MRI-ESM2-0 result from gain to loss. This spread is comparable to the difference between the two GCMs. Within the calibrated melt range, $\gamma_0 = 8000$ alone adds 17\,\% at 2300.
+\item \textbf{Ocean forcing drives loss, snowfall delays it.} Under ssp585 the ice sheet gains mass until about 2150; under ssp126 and ssp534-over it gains mass through 2300.
+\item \textbf{Feedbacks and collapse add loss.} The SMB elevation feedback adds 17--30\,\% at 2300. Collapse adds 2.7 times more under v2 than under the October configuration by 2199.
+\item \textbf{Control drift and collapse numerics need care.} Control subtraction is accurate to about 1\,\% at 2100 and overstates the 2300 contribution by about 3\,\%; collapse runs need a 0.05-yr step once grounding lines enter deep troughs, and the v2 collapse run cannot be continued past 2199, when a floating tongue nearly 3\,km thick forms in Denman's trough with no mask, calving law or buttressing to limit it.
+\end{enumerate}
+
+The configuration, its calibration members and all experiment settings are archived (see Code and data availability) so that ISMIP7 and LARMIP-3 results from ACCESS-AIS3 can be traced to them. An uncertainty-quantified projection set built on these sensitivities is the subject of follow-up work.
+
+\codeavailability{The ACCESS-AIS3 configuration (drivers, launchers, calibration and analysis scripts) is developed at \url{https://github.com/ACCESS-NRI/ACCESS-AIS3}; version 1.0 is archived at \todo{Zenodo DOI}. ISSM is available from \url{https://github.com/ISSMteam/ISSM}; the runs used commit 40c764c7, built by ACCESS-NRI as issm-git.2026.05.18. The sub-element-melt test used the same commit with a one-line change to \texttt{Element::Ismip6FloatingiceMeltingRate}, archived with the configuration together with its build script.}
+
+\dataavailability{Input data: BedMachine Antarctica v3, MEaSUREs InSAR-based velocity v2, RACMO2.4p1 SMB, the Zhou thermal-forcing climatology, the effective-pressure product of \citet{TODO_Ehrenfeucht2024}, and ISMIP7 forcing (ocean thermal forcing, dEBM2-8000m SMB and its elevation gradient, collapse masks) for CESM2-WACCM and MRI-ESM2-0 \todo{access statements and DOIs}. Model output: annual ice volume above flotation, grounded and floating area, integrated fluxes, and gridded thickness, speed, melt and SMB for every experiment in Table~\ref{tab:expts} \todo{repository and DOI}.}
+
+\authorcontribution{\todo{}}
+
+\competinginterests{The authors declare that they have no conflict of interest. \todo{confirm}}
+
+\begin{acknowledgements}
+Computations used the National Computational Infrastructure (NCI) Gadi system under project au88. \todo{funding, ACCESS-NRI, data providers.}
+\end{acknowledgements}
+
+\ifnum\cpfallback=1 \bibliographystyle{plainnat} \else \bibliographystyle{copernicus} \fi
+\bibliography{references}
+
+\end{document}

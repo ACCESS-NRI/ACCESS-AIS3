@@ -3791,6 +3791,8 @@ Amundsen fast trunks. Output models/ho_shelf_removal_test.npz.
     1e16 m/yr); the 1e-9 m absolute tolerance of the check then fails on rounding.
   - runaway cluster: 84 grounded vertices with H > 6 km at the end of sub2180, ~23 x 7 km around x 2490, y -411 km
     (~81E, 67.5S, West Ice Shelf coast, East Antarctica), bed +430..+610 m, 2019 thickness 200-320 m, speed ~3 km/yr.
+    [Corrected 2026-11-26: EPSG:3031 longitude is atan2(x, y), so this is ~99E, 66.8S, the Denman Glacier trough
+    (bed to -3.8 km) beside the Shackleton Ice Shelf, not the West Ice Shelf. See below.]
   - precursor since 2156: the first step after a collapse removal often has a one-step speed spike (3e5 to 4e16 m/yr,
     sub2156/2159/2171/2172/2179) that recovers by the year-end output; survivable until 2180.
   - The 2150-2175 history and the 2175 checkpoint are clean (max H 4.61 km, max speed 21.7 km/yr), so v2 collapse
@@ -3800,3 +3802,388 @@ Amundsen fast trunks. Output models/ho_shelf_removal_test.npz.
   lower, gap growing slowly); with feedback -73.6/-11.5/+105.9 vs -73.3/-10.6/+107.1 (~1 mm lower). So far SEM1
   (with the matched-present-day refit) does not add loss in the ssp585 projections, unlike the x1.35 LARMIP test.
   Collapse rerun from 2175 awaiting approval of the fix.
+- **Collapse blow-up diagnosed, driver fixed, rerun from 2175 on dt 0.05 (2026-11-26, user approved).**
+  config/check_collapse_blowup.py (sub-solve outbins: step 1 + year end) and check_wis_thickening.py:
+  - Not the post-collapse spikes. The one-step spike at 2179.1 (4e16 m/yr, 21 floating vertices within 2 element
+    rings of that year's cut) is gone by 2180.0, as in earlier years. The runaway grows inside sub2180, where every
+    step converged: Denman cluster speed 3.9 (2180.0) -> 7.0 (2180.1) -> 154 km/yr (2181.0), thickness to 21.7 km
+    at 2181.0, 13.5 km from the nearest cut vertex. Then 439 km, 1.3e8 m.
+  - Time step. Element CFL number v dt (1/dx + 1/dy) at dt 0.1 is already > 1 on 14k ice elements at 2175 (Pine
+    Island fronts, max 2.3) and 1.4 in the Denman cluster (dx ~1.1 km, min 0.3 km); at 7 km/yr Denman is ~4.
+    The 4.8 km Denman thickness itself is real (bed -3777 m) and the same in every run, ctrl included.
+  - The velocity-guess reset proposed earlier targets the spikes, not this, so it is not implemented.
+  - An earlier episode, 2109-2113 (year-end speeds to 5e14 m/yr), was at ice-free vertices (removed at 2107 and
+    2109) on the edge of partly ice elements; VAF runs smoothly through it, so 2019-2175 still stands. October's
+    collapse run never exceeded 27 km/yr at a year end.
+  Driver changes (ais_0.1_SSA.py; running chains pick them up at their next chunk, defaults unchanged for them):
+  - `AIS3_PROJ_TIME_STEP` (default 0.1, passed down the chain; inner walltime, driver-time check and output
+    frequency scale with it, inner time capped at 48 h). History files now record `time_step` per output.
+  - Year-end plausibility guard on every sub-solve, over ice vertices: NaN, thickness > 1.25 x the chunk-start
+    maximum (~6.1 km), speed > `AIS3_PROJ_GUARD_VMAX` (5e4 m/yr). On failure the sub-solve reruns from the same
+    state on half the step, down to `AIS3_PROJ_DT_MIN` (0.025); then the chunk ends at its start with a checkpoint.
+    Completed runs never trip it: max year-end ice speed 22.7 km/yr in v2 ssp585 CESM2/MRI and feedback, max
+    thickness 4.83 km.
+  - Python exceptions in submission or result loading are failed solves (retry, then checkpoint) instead of
+    killing the driver (what lost the 2175 chunk at 2183).
+  Rerun: failed run dirs -> *_runaway_20261125, logs -> *.runaway_20261125. Driver 185317363 from the 2175
+  checkpoint, `AIS3_PROJ_TIME_STEP=0.05`, to 2300 (the guard stops it cleanly if 2180-2183 recur, so no separate
+  test chunk). 2175-2300 at ~2x the dt-0.1 cost of these years: ~15-25k SU. Results before 2175 used dt 0.1; the step change
+  is part of the method note for the paper.
+
+- 2026-11-26 21:40 check (332.6k SU left): health clean. **v2 ssp585 CESM2 complete to 2300: +595.9 mm** (October
+  +211.8; with feedback +696.6). hm8000 +504.2 at 2275 (hm4000 +410.0). SEM1 +228.6 at 2250 (v2 +235.7, gap 7 mm).
+  Collapse rerun on dt 0.05: sub2175 done in 14 min (dt 0.1: 8.5 min), no capped steps; sub2176 running (dt 0.1
+  took 39 min).
+- 2026-11-26 23:15 check (303.4k SU available; the drop is reservations: MITgcm ml_imp_* x4 and hist_hobh4 started).
+  SEM1+fb ssp585 reached 2250 (+272.2 mm vs v2+fb +273.5); its 2225-2250 inner job 185234092 hung after
+  writing its lock (22:30; 48 cores at 4790% cpu for 44 min, 15 h walltime left) although the driver had saved
+  the history, the 2250 checkpoint and moved on; qdel'd (~1.5k SU saved). _solve_watched now qdels its inner job
+  if it is still in the queue after the results are loaded. Collapse rerun: sub2176 1 h 58 (2 capped steps, dt 0.1:
+  39 min); sub2177 running.
+- **Three paper runs launched (2026-11-26 ~23:40, user approved; ~50k SU, 303k available):**
+  - Drift-corrected pair extended 2150 -> 2300 (gap to plain subtraction 0.6/2.9/5.2% at 2100/2125/2150, still
+    growing): ctrl 185331016, ssp585 CESM2 185331017 (same settings as before, no AIS3_PROJ_END).
+  - CESM2 ocean-only under v2, ssp585_cesm2_ref_oceanonly_coupledN_p3_hm4000, 185331018: CESM2 attribution (only
+    MRI had it under v2), to explain the CESM2 fall until ~2200.
+  - gamma_0 = 1000 (hm1000, already in melt_calibration_hm.json), low end of the melt range: melt step 185331019
+    -> historical submit-only 185331020 (afterok). Still to chain when the historical inner solve is submitted:
+    load-only -> ctrl smoke (builds AIS3_proj_ssa_init_hm1000.nc) -> ctrl_coupledN_p3_hm1000 and
+    ssp585_cesm2_ref_ref_coupledN_p3_hm1000, as for hm8000.
+  - hm1000 melt step 185331019 failed in 29 s: "_hm1000 defined in more than one melt_calibration_hm*.json". The
+    SEM1 change (6.35) made the calibration lookup glob melt_calibration_hm*.json, which since 2026-11-23 also
+    matches the HO track's melt_calibration_hm_ho.json (same member names). Only the melt/historical steps read
+    it (projection chunks did not fail). Lookup now reads melt_calibration_hm.json and _hm_sem1.json only. Failed
+    logs -> *.failed_dupjson_20261126; historical submit 185331020 dropped with it. Relaunched: melt 185331151 ->
+    historical submit-only 185331154.
+  - Drift pair and CESM2 ocean-only drivers started and submitted their first solves (2150-2175 / 2019-2050).
+- Correction (2026-11-27): the 2180 Denman runaway was not triggered by a cut that year. Union of collapsed_at over
+  all chunk histories: 2,684 of the 2,685 vertices floating at 2019 within 100 km of the cluster were removed
+  between 2053 and 2160 (median 2075). The runaway came as the grounding line entered the trough (bed to -3.8 km)
+  decades later. Driver header and projection_experiments.md reworded. (collapsed_at is per chunk: a chunk's
+  history records only that chunk's removals.)
+- 2026-11-27 10:30 check (306.1k SU). Health clean.
+  - Drift-corrected ctrl complete to 2300: -0.1 mm at 2300 (uncorrected ctrl -69.4). Drift-corrected ssp585 at
+    2150-2175 (driver 185331017).
+  - hm1000 historical inner solve done (exit 0, 5 h 44, lock 05:29). Chained: load-only 185362927 -> ctrl smoke
+    185362930 -> ctrl_coupledN_p3_hm1000 185362932 and ssp585_cesm2_ref_ref_coupledN_p3_hm1000 185362934.
+  - CESM2 ocean-only at 2075-2100. SEM1 ssp585 +404.8 at 2275 (v2 +410.0, gap 5 mm); hm8000 2275-2300 and
+    SEM1+fb 2250-2275 near chunk end.
+  - Collapse rerun, dt 0.05: sub2175 0.23 h, 2176 1.97 h (2 capped), 2177 8.84 h (14 capped), 2178 0.29 h,
+    2179 0.49 h (1 capped); 2180 running (step-1 output 07:20). 2175-2179 inner 11.8 h vs 3.45 h on dt 0.1
+    (3.4x). At that ratio 2175-2300 is ~16 days of inner wall and ~60k SU with the idle driver, not 15-25k.
+- 2026-11-27 11:40 check (293.4k SU).
+  - hm8000 ssp585 complete to 2300: +700.8 mm (v2 +595.9; v2+SMB feedback +696.6). Inner 185320049 hung after its
+    lock (11:35; history saved 11:36) -> qdel. Its driver predates the auto-qdel (driver edit 2026-11-26 23:47).
+  - SEM1+fb 2250-2275 done: +475.6 mm at 2275 (v2 +410.0). Inner 185327361 hung ~55 min after its lock (10:39),
+    exited on its own just as it was qdel'd (pre-auto-qdel driver). Auto-qdel has fired 5 times in chains started
+    after 23:47. Still on old driver code: collapse rerun (185317363) and drift-corrected ssp585 2150-2175
+    (185331017): watch for hung inner jobs.
+  - hm1000: smoke 185362930 exit 0 (13 min); ctrl 185366157 and ssp585 185366500 solving 2019-2050.
+  - Collapse rerun sub2180 at step 16/20 after 4 h 16 (~16 min/step); 9 of 16 steps capped at 100 Picard
+    iterations, every step from 7 on. Year-end output (and the guard) ~12:50.
+  - Drift-corrected ssp585 at 2167.6; CESM2 ocean-only at 2095 (+4.9 mm at 2075 vs v2 -29.8); SEM1 at 2289;
+    SEM1+fb 2275-2300 at 2280; HO historical hm4000 (185334376) at 2015.6.
+- 2026-11-27 14:30 check (293.5k SU).
+  - Drift-corrected ssp585 2150-2175 on a slow node: inner 185331328 (clx-2592) at 2169.8 after 14 h 46 of its
+    16 h (0.74 h/model yr; the same chunk took 11.1-13.2 h in v2, hm8000, v2+fb and SEM1). Could not reach 2175
+    before the walltime kill, and the driver's retry would have rerun the chunk with the same 16 h. Killed driver
+    185331017 and inner; run dir -> *_2150-2175_slownode_20261127 (mv -n). Relaunched from the 2150 checkpoint with
+    AIS3_PROJ_TIME_FACTOR=5 (inner 1620 min): driver 185384370, log *_driftcorr_hm4000_2150-rerun.out. Same
+    correction printed (grounded -113.5, floating +242.7 Gt/yr). New driver has the auto-qdel.
+  - Collapse rerun sub2180 on step 20/20 at 14:37 (13 capped steps so far, inner 7 h). Step-1 comparison with the
+    failed run (check_collapse_blowup.py 2175 2178 2180): Denman cluster speed 6.3 km/yr at 2180.05 (failed run
+    7.0 at 2180.10), max H 4573 vs 4572 m; 2178-2180 otherwise track each other. The smaller step has not changed
+    the path into 2180; the year-end guard decides. The 1e16 m/yr spikes at 2179.05 (-642, -864 km) are at
+    vertices removed that year (median 1.7 km), in both runs, outside the guard's ice mask.
+  - hm8000 complete (driver 185319577 exit 0). SEM1 ssp585 at 2295, SEM1+fb at 2290, CESM2 ocean-only at 2107,
+    hm1000 ctrl/ssp585 at 2037, HO historical at 2017.
+- 2026-11-27 15:30 check (289.5k SU).
+  - Collapse rerun: sub2180 passed the year-end guard at dt 0.05 (inner 185350152, ~7.6 h, 13 capped steps) and was
+    adopted; sub2181 (185387438) at 2181.5 after 34 min. Denman cluster at 2181.00: max speed 5.6 km/yr (6.3 at
+    2180.05), max H 3905 m; whole-sheet max H 4539 m. The failed dt-0.1 run had 21.7 km and 154 km/yr there at
+    2181.00. So dt 0.05 does stop the runaway: the near-identical step-1 states noted at 14:30 did not imply the
+    same year end.
+  - Drift-corrected ssp585 relaunch: inner 185385633 at 2154.9 after 50 min (fast node).
+  - SEM1 ssp585 at 2296.9, SEM1+fb at 2292.1, CESM2 ocean-only 2109.9, hm1000 ctrl/ssp585 2042, HO hist 2017.7.
+- 2026-11-27 19:10 check (295.1k SU).
+  - SEM1 ssp585 complete through 2300 (driver 185350344 exit 0; inner 185350416 auto-qdel'd after load, exit 271):
+    +591.5 mm at 2300 vs v2 +595.9 (-4.4 mm, -0.7 %). SEM1+fb at 2292 (+475.6 at 2275, = v2+fb at 2275).
+  - Pin-free HO historical hm4000 (launch_historical_budd_nopins_hm4000, chunk 4 driver 185035606 exit 0, inner
+    185334376 exit 0, 1,542 SU) complete: grounded dH/dt RMSE vs dhdt_cpom 1.341 m/yr, lowest of any historical
+    run (pin-free HO gamma_0 300: 1.383; SSA hist_hm4000_p3_fixedN 1.355; SSA v2 p3_flotN 1.414). Checkpoint
+    models/AIS3_historical_1995_2019_budd_nopins_hm4000.nc. Nothing chained after it.
+  - hm1000 ctrl and ssp585 2019-2050 done (inners auto-qdel'd, exit 271); 2050-2075 drivers 185402734/185403823
+    (inners 185403027/185404196). ctrl hm1000 -11.0 mm at 2050 (ssp585 rel. -11.0).
+  - CESM2 ocean-only +12.1 mm at 2100 (v2 -63.2); at 2110.
+  - Collapse sub2181 at 2181.95 after 4 h 13 (8 capped). Drift-corrected ssp585 relaunch at ~2160.
+  - Paper: SEM1 2300 value, CESM2 ocean-only 2100 row, statuses, 2180 numerics sentence; PDF rebuilt.
+
+### 6.43 Pin-free HO historical with the refined friction and gamma_0 = 4000 vs CPOM (2026-11-27)
+Run _budd_nopins_hm4000 (6.42): four chunks 185035602 / 604 / 605 / 606, 2026-11-24 21:00 -> 2026-11-27 18:49.
+Each solve took 12.3-12.8 h (~3,600 SU) and each driver ~3 h of setup (5,000 SU for all four drivers), ~19.5k SU
+in total. Output models/AIS3_historical_1995_2019_budd_nopins_hm4000.nc + four history files. Driver RMSE vs
+dhdt_cpom 1.341 m/yr. compare_ho_pinfree_historical.py with AIS3_SCORE_TAG=_hm4000 (185374936) ->
+models/ho_pinfree_historical_scores_hm4000.json. Gt/yr 1996-2001 / 2002-2013 / 2014-2019, yearly RMSE (m/yr):
+
+| region | CPOM | HO pinned | HO pin-free | HO pin-free C7 hm4000 | RMSE pinned / pin-free / C7 hm4000 |
+|---|---|---|---|---|---|
+| domain | +33.0 / -24.5 / -56.9 | -80.3 / -29.8 / -29.1 | -32.5 / +7.0 / -0.6 | -44.7 / -5.7 / -12.4 | 0.0096 / 0.0083 / 0.0081 |
+| Amundsen (9) | -32.4 / -65.3 / -97.1 | -86.9 / -90.9 / -73.9 | -60.1 / -63.3 / -47.7 | -61.2 / -64.9 / -49.4 | 0.1045 / 0.0893 / 0.0880 |
+| Filchner-Ronne (14) | +16.1 / +31.6 / +29.3 | +6.9 / +16.3 / +22.8 | +40.7 / +41.7 / +42.7 | +35.7 / +38.4 / +40.2 | 0.0146 / 0.0169 / 0.0142 |
+| Ross (7) | -12.0 / +1.9 / +19.2 | -9.2 / -1.2 / +3.5 | +14.8 / +20.0 / +23.6 | +10.3 / +16.1 / +20.0 | 0.0122 / 0.0196 / 0.0167 |
+| basin 0 | +8.0 / +9.3 / +20.5 | -5.1 / +3.2 / -1.9 | -7.7 / +1.1 / -3.7 | -7.8 / +0.9 / -3.9 | 0.0323 / 0.0354 / 0.0356 |
+
+Thickness change 1995-2019: max |dH| 1,140 m (pin-free 1,141; pinned 3,132); > 1 km at 8 vertices (8; 38);
+> 300 m at 2,123 (3,009; 3,853).
+- Best whole-domain fit of any historical run (0.0081; SSA 0.0110). Filchner-Ronne is now better than the
+  pinned run (0.0142 vs 0.0146). Ross improves (0.0196 -> 0.0167) but is still worse than pinned (0.0122) and
+  still thickens ~+10 to +22 Gt/yr more than CPOM before 2014.
+- Per chunk, the formerly pinned region thickens 6% / 12% / 16% less than the earlier pin-free run: the refined
+  C helps, but the region stays 8x the never-pinned rate (6.42: the rest looks like stiff ice, not friction).
+- Amundsen is unchanged (-49 vs CPOM -97 Gt/yr in 2014-2019). gamma_0 = 4000 does not produce the late
+  acceleration over 1995-2019 under the constant historical ocean, consistent with the OCX and observed-front
+  tests (6.36, 6.39).
+- The domain total moves away from CPOM in 1996-2001 (-44.7 vs -32.5, CPOM +33.0) and towards it after 2002.
+- HO pin-free with C7 and gamma_0 = 4000 is the HO historical candidate for projections.
+- Figure: docs/figures/ho_pinfree_historical.png now shows all three HO runs (plot_calibration_figures.py
+  reads ho_pinfree_historical_scores_hm4000.json). At the former spike sites the two pin-free runs overlap.
+- 2026-11-27 ~19:50: collapse run back to dt 0.1 from 2184 (user decision; cost estimate at 0.05 to 2300 was 8-16
+  days / 30-60k SU, at 0.1 ~4-5 days / ~15k). The running driver 185317363 holds its code in memory, so: new
+  per-run schedule file models/AIS3_proj_ssa_<exp>.TIME_STEP ("2184 0.1"), read at each chunk's start like the
+  STOP file; base_dt(t) sets the step of every solve / collapse sub-solve starting at or after the listed year
+  (AIS3_PROJ_TIME_STEP before it), and the driver-time check and inner walltime use it. The guard still halves on
+  a failing year (0.1 -> 0.05 -> 0.025). Runs without the file are unchanged (tested). The current chunk will end
+  itself when 27.5 h of its 46 h are used (~23:20 tonight; need = 1020 min at dt 0.05) at the first sub-solve
+  start after that, and chain the next chunk, which applies the schedule. If that start is past 2184, the years
+  between run at 0.05. History files record the step per output (time_step).
+- 2026-11-28 18:30-23:58 checks (265.2k SU).
+  - Collapse: chunk 2175 ended itself at 2183 (driver 185317363 exit 0, 30.6 h; history 2175-2183, +170.4 mm at
+    2183) and chained 185437430, which printed the TIME_STEP schedule [(2184, 0.1)]. 2183 on 0.05 (22 min). On 0.1
+    from 2184, the guard rejected 4 of 7 years: 2185 (max H 344 km), 2187 (108 km), 2188 (35 km), 2190 (325 km);
+    all passed on the 0.05 rerun. 2184, 2186, 2189 passed on 0.1. Inner time 2184-2189 incl. failed attempts
+    ~19 h = 3.2 h/model yr, the same as 0.05-only 2175-2183: dt 0.1 is not saving time here (even passing 0.1
+    years cap more steps: 2184 1.5 h vs 0.2-0.5 h for easy 0.05 years).
+  - Bug, 3 times (2185, 2187, 2190): the 0.1 attempt hangs after its lock and is auto-qdel'd; its PBS footer lands
+    in the run dir after the guard's 0.05 rerun has launched there (pyissm rm -rf + mkdir); the driver reads it as
+    the rerun failing and its retry wipes the directory under the live rerun -> two copies, the first writing into
+    a deleted directory. If the first copy's lock lands in the new dir before the second finishes, the driver loads
+    a 1-step outbin and raises SystemExit (no checkpoint: chunk lost). 2185: the second copy had finished first,
+    adopted state valid. 2187: killed the first copy 185450854 (step 18/20, deleted dir) and moved its footer aside
+    (*.outlog.killed_185450854) before the driver's second poll; 185451126 completed (10.1 h). 2190: killed the
+    rerun 185488333 before the retry launched, then moved its late footer (*.outlog.killed_185488333, 23:31:00);
+    retry 185489266 passed and was adopted.
+  - Fix in _solve_watched (takes effect at each chain's next chunk): footers whose Job Id belongs to a job of that
+    name already in PBS before the launch are ignored (pre_ids); after an auto-qdel the driver waits up to 15 min
+    for the job to leave PBS. Tested on the real footer. Stopgap for driver 185437430 (old code until its chunk
+    ends, ~13:00 2026-11-29 or 2200): config/watch_stale_footer.pbs, PBS job 185489312 (1 cpu, 16 h), moves a
+    footer aside when a different job of that name is queued/running. (A background-shell version died with the
+    session.)
+  - hm1000 ssp585 2150-2175 too slow for its 16 h (2168.2 at 11.5 h, recent 1.06 h/model yr): killed driver
+    185451474 + inner 185451632, run dir -> *_slow_20261128, relaunched with AIS3_PROJ_TIME_FACTOR=5: driver
+    185489792 (log *_hm1000_2150-rerun.out), inner 185490256 (1620 min).
+  - SEM1+fb complete: +697.5 mm at 2300 (v2+fb +696.6). hm1000 ssp585 -127.8 at 2150 (v2 -99.0); ctrl hm1000
+    -60.2 at 2250 (v2 ctrl ~-55), at 2285. Drift-corrected ssp585 -84.4 at 2175 (v2 -75.3), at 2206. CESM2
+    ocean-only +81.1 at 2175, at 2192.
+- 2026-11-29 ~00:10: collapse back to dt 0.05 (user OK). Schedule file now "2184 0.1" + "2192 0.05" (previous
+  copy *.TIME_STEP.prev_20261129); tested: 0.05 to 2183, 0.1 2184-2191, 0.05 from 2192. Driver 185437430 had
+  already started 2192 on 0.1 (schedule held in memory), so 0.1 continues until its chunk ends (~13:00 or 2200);
+  the next chunk applies 0.05.
+- 2026-11-30 02:00 check (259.3k SU).
+  - Collapse chunk 2183 (driver 185437430) ended exit 1 at 09:36 on 2026-11-29: after 2196 (rejected on 0.1,
+    68.5 km; passed on 0.05), 2197 and 2198 passed on 0.1, 2199 was rejected on 0.1 (max H 1.17e6 m) with too
+    little driver time for the 0.05 rerun (budget < 2 x 960 + 60 min), so the chunk ended at 2199 by design:
+    history 2183-2199 (32 outputs), checkpoint *_2199.nc (pre-2199 state, collapse at 2199 applied), chain
+    stopped. Idle 16.5 h until this check. On 0.1, 2184-2199: rejected 2185, 2187, 2188, 2190, 2196, 2199.
+    Watcher 185489312 moved nothing and ended with the driver.
+  - Restarted from 2199: driver 185531382 (log *_2199-restart.out), schedule printed, 2199 on dt 0.05 (collapse
+    re-application found nothing left), inner 960 min. New code (footer fix) from here.
+  - +311.3 mm at 2199 (v2 -22.2). Drift-corrected ssp585: -31.3 at 2200 (v2 -18.8), +217.9 at 2250 (v2 +235.7,
+    7.6 % less rise; the sign of the difference flipped after ~2175), at 2262. CESM2 ocean-only +126.6 at 2200,
+    +181.7 at 2225, at 2247. ctrl hm1000 complete: -70.3 at 2300 (v2 ctrl -69.4); hm1000 ssp585 -125.1 at 2175,
+    at 2190. Paper tables/text updated.
+- 2026-11-30 12:50 check (249.1k SU). Collapse restart: sub2199 on dt 0.05 at step 20/20 after 10.7 h (13 capped),
+  inside its 16 h. Drift-corrected ssp585 +390.9 at 2275 (v2 +410.0, -4.7 %; gap ~18-19 mm since 2225), in its last
+  chunk (2287). CESM2 ocean-only +247.1 at 2250 (above the full-forcing v2 +235.7), at 2268. hm1000 ssp585 -97.0
+  at 2200 (v2 -18.8), at 2218.
+- 2026-11-30 paper Figs 1-3: config/plot_paper_figs_init.py -> docs/figures/paper_fig1_mesh.png (element size,
+  continent + ASE), paper_fig2_inversion.png (obs / model / difference speed, models/AIS3_SSA_inverted.nc),
+  paper_fig3_calibration.png (implausibility I_J1-4 at delta 0.3, refit + capped J1; pseudo-posterior for delta
+  0.1/0.3/0.5; from models/melt_history_match.json, reproduces 300-7948 / 404-2547-6782 / MAP 4381). Mesh element
+  size sqrt(2A): p5 0.51, median 1.40, p95 5.06 km. Velocity misfit: the paper's 60.4 m/yr is the inversion's own
+  fit (floored thickness, run_001_10_100_0.0001.nc: 60.38); AIS3_SSA_inverted.nc (observed thickness restored,
+  re-solved; the state the model runs from) gives grounded RMSE 65.7, median |dv| 7.1; floating RMSE 248.1 (model
+  too fast on Ronne-Filchner, Ross, Amery). Paper now states both. Collapse 0.1-yr years written into Sect. 6.3.
+- 2026-11-30 BUG: frozen ocean forcing in retried solves. pyissm basalforcings(ismip6).marshall writes tf
+  (list of per-depth [nv+1, nt] arrays) as MatArray via _write_model_field: data = copy(data) is shallow for a
+  list, and _apply_scaling_and_time_series does data[i][-1, :] = yts * data[i][-1, :] in place, so md's TF time
+  rows are in seconds after any submission. A retry / guard rerun with the same md scaled them again (~2e18 s),
+  every forcing time lay far ahead and ISSM held the first column: TF frozen at the solve's start year. SMB
+  (DoubleMat, np.copy deep) unaffected. Reproduced with _apply_scaling_and_time_series directly. Found via the
+  SEM1 basin-melt comparison (config/check_sem1_basin_melt.py): SEM1 2125-2150 melt flat at ~6300 Gt/yr, v2
+  rising 6400 -> 12200; jump at 2150.1. Every flat chunk was a retry (stall-kill or failed first attempt).
+  Frozen-melt chunks (year-to-year TotalFloatingBmb change std < 0.5 %; forced, non-collapse runs):
+    v2 ssp585 CESM2 2225-2250; v2 ssp585 MRI 2075-2100; hm8000 2019-2050; SEM1 2125-2150; v2+fb CESM2
+    2275-2300; v2+fb MRI 2100-2125 and 2200-2225; MRI oceanonly 2250-2275; driftcorr ssp585 2100-2125 and
+    2200-2225; ssp534-over CESM2 2200-2225; ssp534-over MRI 2075-2100 and 2225-2250.
+  Not affected: SEM1+fb, ctrls, CESM2 oceanonly, hm1000, ssp126 (its 2200-2225 retry left melt varying), MRI
+  smbonly (no TF anomaly). Collapse runs: every retried / guard-rerun 1-yr sub-solve had TF frozen at its window's
+  first column (previous mid-year): one year of TF lag, small. (ssp370 IPSL/MPI, 2026-10 set, flat in every
+  chunk: separate, not in the paper.)
+  Driver fix (_solve_watched): copy tf before each submission, restore it in finally. Takes effect at each chain's
+  next chunk. Upstream pyissm fix needed (deep-copy the arrays in the MatArray path).
+- Paper: Fig. 4 (config/plot_paper_figs_init.py 4; historical hm4000, the run the projections start from):
+  2003-2019 vs CPOM 2003-2018 mean, grounded RMSE 0.964 m/yr, bias +0.218, r 0.24; ASE -0.525 vs -0.736 m/yr.
+  (1995.1-2019.0 vs CPOM 1995-2018: RMSE 1.41, r 0.14.) OCX check (config/check_ocx_forcing_applied.py): vary vs
+  climatology floating-ice volume differs by up to 110 km^3 Amundsen, 157 Getz, 36 Totten, oscillating with the
+  16-yr cycle; scores within 0.5 % in every basin. Text and Fig. 4 in Sect. 4.
+- 2026-11-30 frozen-TF reruns (user: all 10 runs). Stopped the drift-corrected ssp585 chain (driver 185539590,
+  inner 185539721, in its 2275-2300 chunk; frozen since 2100). Archived 122 files (history npz from the first
+  frozen chunk on, checkpoints after its start) with suffix .frozenTF_20261130 appended after the extension
+  (not matched by the driver's checkpoint glob or the SLE scripts): config/archive_frozen_tf_20261130.py.
+  Relaunched with the fixed driver, AIS3_PROJ_TIME_FACTOR=5 on all (27 h inner), logs *_<year>-rerunTF.out:
+    tf_v2c  ssp585 CESM2 v2       from 2225  185571680
+    tf_v2m  ssp585 MRI v2         from 2075  185571681
+    tf_hm8k ssp585 CESM2 hm8000   from 2019  185571682 (from AIS3_proj_ssa_init_hm8000.nc)
+    tf_sem1 ssp585 CESM2 SEM1     from 2125  185571683 (AIS3_ISSM_DIR=/g/data/au88/jh7060/ISSM-40c764c7-sem1/install)
+    tf_fbc  ssp585 CESM2 smbfb    from 2275  185571684
+    tf_fbm  ssp585 MRI smbfb      from 2100  185571685
+    tf_ocm  ssp585 MRI oceanonly  from 2250  185571686
+    tf_dc   ssp585 CESM2 driftcorr from 2100 185571687
+    tf_osc  ssp534-over CESM2     from 2200  185571688
+    tf_osm  ssp534-over MRI       from 2075  185571689
+  62 chunks, ~120k SU; longest chain hm8000 (11 chunks, ~6 days). Environments rebuilt from the experiment
+  names (PBS history of the original jobs had aged out); inner limits and ISSM build read from the old logs and
+  run-dir .queue files.
+- 2026-12-01 13:45 check (Avail 177.4k SU incl. 55.8k reserved by running jobs' walltime requests).
+  - All 29 chunks written since the frozen-TF relaunch have normal year-to-year melt variation (2.2-7.9 %): fix
+    holds. Finished: v2+fb CESM2 +697.2 at 2300 (frozen run +696.6); MRI ocean-only +223.3 (+222.9); CESM2
+    ocean-only (not affected) +374.9. Partial reruns vs frozen values: v2 CESM2 +411.7 at 2275 (+410.0), v2 MRI
+    -39.2 at 2100 (-40.2), SEM1 -99.1 at 2150 (-102.2), hm8000 -56.3 at 2100 (-58.9), driftcorr -102.5 at 2150
+    (-104.1). Corrections are a few mm: each frozen stretch was one 25-yr chunk. hm1000 +233.9 at 2275.
+  - Collapse: 2199 rejected again on dt 0.05 (max H 2.0e6 m; that attempt used the old driver, TF one-year lag)
+    and is being rerun on dt 0.025 (inner 185558506, step 31/40 after 24.5 h, 22 capped; inner limit 32 h; the
+    driver has no time left for a retry, so a walltime kill ends the chunk at 2199 by design). The 0.05 attempt's
+    blow-up starts in its first step: at 2199.05 a margin vertex at (2456, -397) km (36 km from the 2180 Denman
+    site; 10 m of ice on bed +953 m, grounded) has 39.6 km of ice, speed nearby 2.2e6 m/yr; by 2200 H > 6 km over
+    x 2131-2521, y -519..-276 km. Not a time-step problem: velocity of thin grounded margin ice, where flotation
+    N ~ 0 leaves almost no friction and the stress balance hits the iteration cap.
+  - Paper: ocean-only rows and v2+fb CESM2 updated; CESM2 attribution paragraph (ocean-only exceeds both
+    forcings until ~2250, then SMB forcing adds loss: +375 vs +596 at 2300).
+- 2026-12-01 collapse run: thin-ice friction (user: "fix the thin margin physics").
+  - Diagnosis (2199 state, failed dt-0.05 attempt): the blow-up starts on Denman's trough wall, bed -435 to
+    +1209 m within 2 km; ice there 1-150 m thick, already sliding at 20-35 km/yr at 2199.0, surface slope up to
+    0.6 (1019 m surface difference within one element). p = 3 Budd drag ~ C^2 N^(1/3) u^(1/3), with flotation N
+    -> rho_i g H for thin grounded ice, cannot hold thin ice on such slopes; speeds of 1e6 m/yr after one step,
+    Courant number > 1 even at dt 0.025. Grounded ice < 300 m thick and > 5 km/yr: 2 vertices at 2183 and 2187,
+    147 at 2199 (130 within 100 km of the site); v2 ssp585 without collapse: 9 at 2300.
+  - New option AIS3_PROJ_THIN_COLD=<H_c> (+ _FACTOR, default 10): friction coefficient x FACTOR**r on grounded
+    ice, r = clip((H_c - H)/(H_c/2), 0, 1), from the thickness at the start of each (sub-)solve; original
+    coefficient restored before every checkpoint; history npz records thin_cold=[H_c, factor]. Cold-based thin
+    ice as a thermal stand-in. H_c = 300 m: touches 145,863 of 986,535 grounded vertices at 2199 (14.8 %; median
+    speed 19 m/yr), x10 (100x drag) at H <= 150 m; covers 145 of the 147 fast thin vertices.
+  - Stopped the dt-0.025 attempt (driver 185531382, inner 185558506 at step 31/40 after 24.7 h, without the fix)
+    and relaunched from AIS3_proj_ssa_..._collapse_coupledN_p3_hm4000_2199.nc with AIS3_PROJ_THIN_COLD=300,
+    dt 0.05: driver 185663148, log *_2199-thincold.out. Collapse run results from 2199 on use this physics.
+- 2026-12-01 CORRECTION: the thin-ice diagnosis was wrong. With AIS3_PROJ_THIN_COLD=300 (driver 185663148) the
+  first 0.05-yr step of 2199 still reached max H 67 km and speeds 2e6 m/yr within 30 km of the site (fast thin
+  grounded vertices did drop 217 -> 26). Of the 1348 vertices that blow up (v > 1e5 m/yr or H > 6 km): median
+  start thickness 2116 m (only 77 under 300 m), bed -3777 to +916 m (median -1415), 771 grounded / 577 floating:
+  Denman's grounding line in the trough, ~30 km from the 2180 site, already moving 31-38 km/yr at 2199.0. In one
+  step a 2.9 km column thins to 177 m and the neighbouring thin margin ice (the vertex picked out first) takes
+  the mass. A grounding-line runaway: at 35 km/yr on ~0.5 km elements the stable step is ~0.007 yr, which is why
+  0.1, 0.05 and 0.025 all failed. Stopped 185663148 (inner 185663627) after step 2; checkpoint *_2199.nc intact.
+  AIS3_PROJ_THIN_COLD kept in the driver as an option, off by default; not used by any run. Paper text reverted.
+- 2026-12-01 17:30 check (Avail 182.3k, 44.3k reserved). hm1000 ssp585 complete: +394.6 mm at 2300 (v2 +595.9;
+  -34 %), -97.0 at 2200. Checkpoints: v2 CESM2 2275 (last chunk), MRI v2 2150, hm8000 2100, SEM1 2175, MRI fb 2175,
+  driftcorr 2150, ssp534 CESM2 2225, ssp534 MRI 2225. New chunks (hm1000 2275-2300, ssp534 MRI 2200-2225) vary
+  normally (3.5-3.7 %). Collapse stopped at the 2199 checkpoint: CFL-1 step on the 2199 state is 0.0031 yr
+  (elements ~120 m at Denman's grounding line, 36-39 km/yr; 15 elements below 0.005 yr, 273 below 0.01), not
+  the ~0.007 yr estimated from 0.5 km elements. Proposed a one-year 2199 test at 0.0025 yr (~1-3k SU) before
+  committing; awaiting the user's answer.
+- 2026-12-02 15:00 check (Avail 159.0k incl. 40.9k reserved).
+  - Collapse dt-0.0025 test (driver 185683640, inner 185683718; schedule "2199 0.0025", AIS3_PROJ_DT_MIN=0.0025,
+    STOP file models/AIS3_proj_ssa_<exp>.STOP): 75 of 400 steps in 20.5 h (16.4 min/step, 17 capped) -> ~110 h of
+    48-core solve per model year, ~17k SU/yr; to 2300 ~1.7M SU and >1 yr of wall time; the 48 h inner limit would
+    have ended it at ~step 175. Stopped both (test purpose met, ~3.3k SU used). Checkpoint *_2199.nc intact; STOP
+    file and schedule entry left in place.
+  - Reruns: v2 ssp585 CESM2 complete +597.4 mm at 2300 (frozen run +595.9); ssp534-over MRI complete -130.4 (same).
+    Running: MRI v2 2225, hm8000 2150, SEM1 2225, MRI fb 2250, driftcorr 2175, ssp534 CESM2 2275. All 17 new chunks
+    vary normally (3.2-7.2 %). Paper: headline +596 -> +597 throughout, gamma_0 range -34 % / +17 %.
+- 2026-12-02 collapse run: raise the effective-pressure floor (user: "strengthen, ... get to 2300").
+  - New option AIS3_PROJ_N_FLOOR=<f>: sets friction.effective_pressure_limit (flotation N floored at f rho_i g H;
+    checkpoints carry 0.07) on the state loaded at each chunk start; history npz records n_floor; propagated down
+    the chain. With p = 3 the drag at the floor scales as f^(1/3); drag-limited speed as 1/f.
+  - Test of 2199 with f = 0.3, dt 0.01 (schedule line "2199 0.01"; the 0.0025 line commented out, previous file
+    *.TIME_STEP.prev_20261202), AIS3_PROJ_DT_MIN=0.0025 (guard may halve twice), STOP file still in place (one
+    year only): driver 185749611, log *_2199-nfloor03.out. Check outputs with config/check_collapse_step.py.
+- 2026-12-02 N-floor test result: not a friction problem. f = 0.3, dt 0.01: the first output (2199.01) already has
+  2.1e6 m/yr and H 20 km near the site; that step's stress balance converged (no capped iterations, residue 1e-2),
+  so these are the SSA velocities of the 2199 starting geometry. The 2199 collapse mask removed nothing within
+  60 km (nearest removal 68 km from the fast ice); no fast vertex is on the ice front; no internal cliff (max
+  thickness jump within an element near the site 653 m). Fastest element: H 2786-2936 m, two of three vertices
+  floating, base -2.5 km in the 3.8 km trough. I.e. ice up to ~2.9 km thick has floated as the grounding line
+  retreated down the trough, outside the ISMIP7 collapse masks (present-day shelves only), with no calving law and
+  no buttressing left (surrounding shelves removed 2053-2160): an unconfined, very thick floating tongue spreading
+  fast. Floating ice has no basal friction, so neither AIS3_PROJ_THIN_COLD nor AIS3_PROJ_N_FLOOR can act on it.
+  Stopped 185749611 / inner 185749817 after step 3. Checkpoint *_2199.nc intact; STOP file in place.
+- 2026-12-02 calving feasibility test (user: "do the tests"). New option AIS3_PROJ_CALVE_NEWFLOAT ('1' or 'x,y,r'
+  km): each annual collapse step also removes floating ice that was grounded in the 2019 initial state (2019 mask
+  read from AIS3_proj_ssa_init<calib>.nc). Continent-wide at 2199 it would remove 63,289 vertices, 102,519 km2,
+  58,274 km3 of floating ice (Weddell 38,346 km3, Wilkes/Totten 7,649, Amundsen 2,591, Denman 1,261, Ross 655):
+  too large a one-off change. Test limited to a 100 km disc around the Denman site ('2458,-405,100', ~1,500
+  vertices) to see whether SSA survives the 2.5-2.9 km ice face this leaves: driver 185751009, standard friction
+  (floor 0.07, no thin-ice option), dt 0.01 (halving to 0.0025), STOP file in place, log *_2199-calvetest.out.
+- 2026-12-03 calving test result (driver 185751009, inner 185751181): the rule removed 1,526 newly floating vertices
+  at Denman (+2 unanchored). First output (2199.01): max speed 3.6e6 m/yr at the new ice face (2.1e6 without the
+  rule), max H 5,418 m (20 km without), CFL-1 step 6e-5 yr. 41 of 100 steps in 19.2 h (19 capped, ~28 min/step):
+  the year would need ~47 h, beyond the driver's 44.5 h wait budget. Removing the tongue leaves a 2.5-2.9 km ice
+  face, which SSA spreads at absurd speeds (marine-ice-cliff regime; no cliff-failure law). Stopped. Checkpoint
+  *_2199.nc intact; STOP file in place. Tests since 2026-12-01 (dt 0.0025, thin-ice friction, N floor 0.3,
+  calving) together ~10k SU; none gives a solvable 2199. Recommendation: end the collapse run at 2199.
+- 2026-12-03 11:00 check (Avail 154.3k). Reruns complete: v2 ssp585 MRI +197.6 at 2300 (frozen +194.1); v2+fb MRI
+  +256.8 (+250.8); ssp534-over CESM2 -121.5 (-119.8). Running: hm8000 at 2200 (+50.9), SEM1 2275 (+234.9 at 2250),
+  driftcorr 2225. All 12 new chunks vary normally. Paper: MRI +194 -> +198, feedback 30 % under MRI, single-forcing
+  sum 40 mm above both, table rows updated.
+- 2026-12-03 FINAL: v2 collapse run ends at 2199 (user decision). +311.3 mm at 2199 vs v2 -22.2: collapse effect
+  +333.5 mm (October configuration +122.8 at 2199, +79.1 at 2175, +309.8 at 2300; v2 +193.4 at 2175): 2.7x at 2199,
+  2.4x at 2175. STOP file kept with a FINAL note; schedule file and the 2199 checkpoint left as they are. Driver
+  options AIS3_PROJ_THIN_COLD, AIS3_PROJ_N_FLOOR, AIS3_PROJ_CALVE_NEWFLOAT stay, off by default, unused by any
+  result. Paper: abstract, Sect. 6.3 (2199 account replacing the TODO; also corrects 0.5-km elements / 0.007 yr to
+  120-m elements / 0.003 yr), results bullet, conclusions, limitations, introduction, tables. plot_proj_v2.py
+  collapse label -> "ends 2199" (figures to be redrawn when the last reruns finish).
+
+### 6.44 HO projections from the pin-free hm4000 state with p = 3 flotation-N friction (2026-12-03)
+
+Scope (user): ctrl and ssp585 CESM2-WACCM, 2019-2050, starting from the pin-free C7 gamma_0 = 4000 historical run
+(AIS3_PROJ_HIST_TAG=_budd_nopins_hm4000, 6.43), friction rescaled as in the SSA v2 set (coupledN_p3).
+- Driver options in projection_ssp (ais_0.1.py):
+  - AIS3_PROJ_FRICTION=coupledN_p3: Budd p = q = 1 with effective pressure from the coupling-3 inversion is rescaled to
+    p = 3, q = 1, coupling 2 (flotation N), keeping basal drag at the 2019 speed: C_new = C_old sqrt(N_old u0^(2/3) /
+    N_new^(1/3)). Applied to the base layer and tiled up the column (asserted constant). Experiment names get
+    _coupledN_p3. On the hm4000 state: N_new/N_old median 2.10, C factor median 1.34.
+  - AIS3_PROJ_CHUNK_YEARS (5 here: 2019-2025, then every 5 yr to 2050).
+  - pin-free runs (hist tag containing budd_nopins) size chunk walltimes at 130 min per model year.
+  - AIS3_PROJ_SMOKE_MIN (smoke-test solve limit, default 60) and AIS3_PROJ_VERBOSE_CONV=1 (per-iteration convergence).
+  - Frozen-TF fix as in the SSA driver: basalforcings.tf is copied before each solve and restored afterwards, so a
+    retried solve does not get the time rows scaled by yts twice.
+  - launch_projection_ho.pbs default 12 cpu / 368 GB; building the projection initial state needs ~380 GB, so that
+    job (or a smoke test that builds it) is submitted with -l ncpus=24,mem=720GB.
+- Smoke 1 (driver 185797201, inner 185804592) built models/AIS3_proj_ho_budd_nopins_hm4000_init.nc and _baseline.npz,
+  then hit the 60-min solve limit during step 1.
+- Smoke 2 (driver 185816800, inner 185819668; 4-h limit, convergence output): finished in 78 min (374 SU).
+  - FemModel initialisation 477 s.
+  - Step 1 needed 7 Picard iterations (mechanical-equilibrium residual 17.5 -> 0.81 %, norm(du)/norm(u) 2.3 -> 0.6 %)
+    because it starts from the p = 1 velocity; step 2 converged in 1 iteration (0.53 %).
+  - Each HO linear solve takes ~490 s (linear solver 94 % of core time), so a settled 0.1-yr step costs ~9 min,
+    ~90 min per model year at one iteration per step. Smoke 1 failed only because 477 s + 7 x 490 s > 60 min.
+  - VAF change +8.8e9 m3 over 0.2 yr; grounded area, SMB, shelf melt and grounding-line flux steady.
+- Launched 2026-12-03: ctrl 185827258, ssp585 CESM2-WACCM 185827259 (both AIS3_PROJ_END=2050, chunk 5 yr,
+  first-chunk logs logs/proj_ho_budd_nopins_hm4000_{ctrl,ssp585}_coupledN_p3_2019.out, later chunks
+  logs/proj_ho_<exp>_<year>-next.out). Estimated ~400-850 SU per model year
+  (96-cpu hugemem at ~290 SU/h, plus the drivers) depending on iterations per step: ~30-50k SU for the 62 model years.
+- 2026-12-04 15:40 check (Avail 131.1k). Reruns complete: SEM1 ssp585 +596.9 at 2300 (v2 +597.4: SEM1 effect < 1 mm;
+  the frozen run's -4.4 mm was an artefact); drift-corrected ssp585 +579.0 at 2300 (subtraction +597.4: corrected
+  run lower throughout, -0.4 at 2100, -3.5 at 2150, -9.6 at 2200, -18.4 at 2300 = 3.1 %). hm8000 at 2250 (+329.6),
+  2 chunks left. New chunks vary normally. Paper: SEM1 bullet (effect < 1 mm; refit lowers melt 967 -> 937 Gt/yr in
+  2019, 4083 -> 4033 in 2100), drift paragraph (also fixes "losing more", which was more gain), conclusions,
+  tables, provisional note (hm8000 only). Commit of this session's work staged; signing needs the user's key.
